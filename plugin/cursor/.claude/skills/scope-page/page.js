@@ -16,6 +16,20 @@
   const STATUS_CLASS = { todo: '', 'tests approved': 'tests', 'in progress': 'progress', review: 'review', done: 'done' };
   let story = D.stories[0];
   let step = 0;
+  const IMG = {};
+
+  function imgNode(key) {
+    if (IMG[key]) return IMG[key];
+
+    const im = new Image();
+    im.width = D.images[key].w;
+    im.height = D.images[key].h;
+    im.src = D.images[key].src;
+    IMG[key] = im;
+    return im;
+  }
+
+  Object.keys(D.images).forEach(key => imgNode(key).decode().catch(() => {}));
 
   function chip(sl) {
     return `<span class="chip lay-${esc(sl.layer)}">${esc(sl.id)} · ${esc(sl.layer)}</span>`;
@@ -101,8 +115,10 @@
       const style = `left:${o.x}px;top:${o.y}px;width:${o.w}px;${o.h ? `height:${o.h}px;` : ''}${o.bg ? `background:${o.bg};` : ''}`;
       return `<div class="${cls}" style="${style}">${o.html}</div>`;
     }).join('');
-    sizer.innerHTML = `<div class="layer" data-w="${w}" data-h="${h}" data-x="${x}" data-y="${y}" style="width:${img.w}px;height:${img.h}px">
-      <img src="${img.src}" width="${img.w}" height="${img.h}" alt="${esc(sc.title)}">${overlays}</div>`;
+    sizer.innerHTML = `<div class="layer" data-w="${w}" data-h="${h}" data-x="${x}" data-y="${y}" style="width:${img.w}px;height:${img.h}px">${overlays}</div>`;
+    const node = imgNode(sc.img);
+    node.alt = sc.title;
+    sizer.firstChild.prepend(node);
     fit();
   }
 
@@ -111,7 +127,10 @@
     if (!layer) return;
     const w = +layer.dataset.w, h = +layer.dataset.h, x = +layer.dataset.x, y = +layer.dataset.y;
     const s = $('viewport').clientWidth / w;
-    $('sizer').style.height = Math.round(h * s) + 'px';
+    const crops = story.steps.map(st => D.screens[st.screen].crop).filter(Boolean);
+    const tallest = Math.max(...crops.map(([, , cw, ch]) => ch / cw));
+    $('sizer').style.height = Math.round($('viewport').clientWidth * tallest) + 'px';
+    layer.style.clipPath = `inset(${y}px ${layer.offsetWidth - x - w}px ${layer.offsetHeight - y - h}px ${x}px)`;
     layer.style.transform = `scale(${s}) translate(${-x}px, ${-y}px)`;
   }
 
