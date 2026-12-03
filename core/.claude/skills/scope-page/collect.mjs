@@ -40,6 +40,10 @@ function defaultBranch() {
   return remote.replace(/^origin\//, '') || ['main', 'master'].find(refOf);
 }
 
+function readText(file) {
+  return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+}
+
 function section(text, heading) {
   const body = text.split(/^## /m).find(chunk => chunk.startsWith(heading + '\n'));
   return body ? body.slice(heading.length + 1).trim() : '';
@@ -61,7 +65,7 @@ function testsOf(body) {
 function readSlice(id, n) {
   const rel = `docs/epics/${id}/slices/${n}.md`;
   if (!fs.existsSync(rel)) fail(`collect.mjs: no slice file ${rel}`);
-  const text = fs.readFileSync(rel, 'utf8');
+  const text = readText(rel);
   const field = name => text.match(new RegExp(`^- ${name}: (.*)$`, 'm'))?.[1];
   const branchLine = field('Branch');
   if (!branchLine) fail(`collect.mjs: ${rel} has no "- Branch:" line`);
@@ -116,7 +120,7 @@ function phasesOf(commits, id, n) {
 
 function mapRows() {
   const file = '.claude/rules/architecture-map.md';
-  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const text = fs.existsSync(file) ? readText(file) : '';
   return tableRows(section(text, 'Map')).map(row => [row[0], [...row[1].matchAll(/`([^`]+)`/g)].map(m => m[1])]);
 }
 
@@ -141,14 +145,15 @@ function linesByRow(range, placement) {
 }
 
 function webUrl(remote) {
-  const scp = remote.replace(/^git@([^:]+):/, 'https://$1/');
+  const scp = remote.replace(/^git@([^:]+):/, 'https://$1/').replace(/^https:\/\/(github\.com|gitlab\.com)-[^/]+\//, 'https://$1/');
   const ssh = scp.replace(/^ssh:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\//, 'https://$1/');
   const withoutCredentials = ssh.replace(/\/\/[^@/]+@/, '//');
   return withoutCredentials.replace(/\.git$/, '');
 }
 
 function mrOf(value) {
-  const n = String(value).replace(/\D/g, '');
+  const n = String(value).replace(/^[#!]/, '');
+  if (!/^\d+$/.test(n)) fail(`collect.mjs: --mr takes a PR or MR number, not ${value}`);
   const web = webUrl(gitOut('remote', 'get-url', 'origin'));
   const github = /github\.com/.test(web);
   const mr = { mr: (github ? '#' : '!') + n };
