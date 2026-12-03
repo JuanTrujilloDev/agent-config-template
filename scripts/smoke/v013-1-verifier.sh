@@ -49,7 +49,7 @@ def tidy(rows):  # noqa: D401
 PY
 V13_OUT=$(cd "$V13_R" && python3 "$V13_T" 2>&1); V13_RC=$?
 check "v0.13 i1 verifier fails on slop" "1" "$V13_RC"
-for want in 'src/app.py:2: new try in load' 'src/app.py:9: new comment' 'src/app.py:13: block depth 3 > 2' \
+for want in 'src/app.py:2: new try in load' 'src/app.py:9: new comment' 'src/app.py:12: block depth 2 > 1' \
             'src/app.py:20: nested ternary' 'src/legacy.py:11: nested if'; do
   check "v0.13 i1 verifier reports '$want'" "1" "$(printf '%s\n' "$V13_OUT" | grep -cF "$want")"
 done

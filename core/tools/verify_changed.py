@@ -8,7 +8,7 @@ Usage:
   python3 tools/verify_changed.py src/a.py        # only these files
   python3 tools/verify_changed.py --slice docs/epics/X/slices/2.md   # on a detached HEAD (CI)
 
-Python files get an AST pass (nested if, nested ternary, block depth over 2, new try not listed
+Python files get an AST pass (nested if, nested ternary, block depth over 1, new try not listed
 under `## Last-resort error handling` in the current slice file, new comments outside the keep
 list, a module breaking its `.claude/rules/architecture-map.md` row) plus ruff's deslop rules when
 ruff is installed. JavaScript and TypeScript files get ESLint's deslop rules when ESLint is
@@ -32,7 +32,7 @@ from pathlib import Path
 SOURCE_DIRS = ["{{src_dir}}"{{#has_frontend}}, "{{frontend_dir}}"{{/has_frontend}}]
 PY_SUFFIXES = {".py"}
 JS_SUFFIXES = {".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"}
-MAX_DEPTH = 2
+MAX_DEPTH = 1
 MAX_COMPLEXITY = 8
 RUFF_RULES = "ERA001,BLE001,S110,S112,TRY203,C901,PLR0911,PLR0912,SIM102,RET505"
 ESLINT_RULES = [

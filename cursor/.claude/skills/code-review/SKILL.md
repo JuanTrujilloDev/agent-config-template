@@ -49,7 +49,7 @@ The repo overrides: a documented standard wins where it endorses something flagg
 
 ## 4. Spawn both sub-agents in parallel
 
-**Standards prompt**: the diff command, commit list, the standards files, and the smell baseline pasted in full. Brief: "Report per file/hunk (a) each violation of a documented standard, citing file and rule, (b) any baseline smell, named, with the hunk quoted, and (c) reader load: a changed function you had to read twice to follow, with the line that made you go back. Mark each finding Blocker or Judgement call; baseline smells are always judgement calls. Under 400 words."
+**Standards prompt**: the diff command, commit list, the standards files, and the smell baseline pasted in full. Brief: "Report per file/hunk (a) each violation of a documented standard, citing file and rule, (b) any baseline smell, named, with the hunk quoted, (c) reader load: a changed function you had to read twice to follow, with the line that made you go back, and (d) reuse: a new function that repeats a helper already in the repo (search before you claim it), or one another app could use that sits in a single app. Reuse findings are Blockers. Mark each finding Blocker or Judgement call; baseline smells are always judgement calls. Under 400 words."
 
 **Spec prompt**: the diff command, commit list, the slice file and its stories/AC/TS pasted. Brief: "Report (a) stories or TS the slice covers that are missing or partial; (b) behaviour in the diff no story asks for (scope creep); (c) behaviour that looks implemented but wrong. Quote the story or TS line for each. Mark each Blocker or Judgement call. Under 400 words."
 

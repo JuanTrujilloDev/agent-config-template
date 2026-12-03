@@ -12,7 +12,7 @@ for f in "$V13_CP" "$P_PRIN" "$PRIN"; do
   grep_case "v0.13 i2 $n has a Deslop section" "$f" '^## Deslop$'
   grep_case "v0.13 i2 $n bans comments with a keep list" "$f" '^- No comments\..*tool directives.*license.*outside'
   grep_case "v0.13 i2 $n allows a try only as a listed last resort" "$f" 'Last-resort error handling'
-  grep_case "v0.13 i2 $n caps depth and complexity" "$f" 'block depth ≤2, complexity ≤8'
+  grep_case "v0.13 i2 $n caps depth and complexity" "$f" 'block depth ≤1, complexity ≤8'
   grep_case "v0.13 i2 $n DoD runs the verifier" "$f" '^3\. Changed lines: `python3 tools/verify_changed\.py'
   before "v0.13 i2 $n Deslop sits before Commits" "$f" '^## Deslop$' '^## Commits$'
 done
