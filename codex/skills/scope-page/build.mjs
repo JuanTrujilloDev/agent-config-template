@@ -57,6 +57,9 @@ for (const id of (C.build || {}).diagrams || []) {
 // The plan exists once the design is approved: slices, each naming the flow steps it builds.
 const SLICE_STATUS = ['todo', 'tests approved', 'in progress', 'review', 'done'];
 const plan = C.plan || null;
+const guide = plan ? null : C.guide || null;
+if (guide && !(Array.isArray(guide.steps) && guide.steps.every(st => st.id && st.title))) throw new Error('Guide: steps must be [{ id, title, where }]');
+const hasProgress = Boolean(plan || guide);
 const progress = {};
 const storyById = Object.fromEntries(C.stories.map(s => [s.id, s]));
 for (const sl of plan ? plan.slices : []) {
@@ -137,6 +140,16 @@ for (const f of plan && fs.existsSync(PROGRESS) ? fs.readdirSync(PROGRESS).filte
   validateV2(f, p);
   progress[p.slice] = embedShots(p);
 }
+function readGuideProgress(f) {
+  const p = parseProgress(f);
+  const id = f.replace(/\.json$/, '');
+  if (!guide.steps.some(st => st.id === id)) throw new Error(`Progress ${f}: unknown guide step ${id}`);
+  if (!SLICE_STATUS.includes(p.status)) throw new Error(`Progress ${f}: unknown status ${p.status} (use ${SLICE_STATUS.join(', ')})`);
+  progress[id] = p;
+}
+const guideFiles = guide && fs.existsSync(PROGRESS) ? fs.readdirSync(PROGRESS).filter(f => /^g\d+\.json$/.test(f)).sort() : [];
+guideFiles.forEach(readGuideProgress);
+
 const runs = plan && fs.existsSync(path.join(PROGRESS, 'runs.json')) ? parseProgress('runs.json') : null;
 
 function closeoutFrom(file) {
@@ -152,7 +165,7 @@ const QA = path.join(CONTENT_DIR, '..', 'qa-results.md');
 const closeout = plan && fs.existsSync(QA) ? closeoutFrom(QA) : null;
 
 const DATA = {
-  meta: C.meta, images, screens: C.screens, stories: C.stories, build: C.build || {}, plan, progress, runs, closeout,
+  meta: C.meta, images, screens: C.screens, stories: C.stories, build: C.build || {}, plan, guide, progress, runs, closeout,
   decisions: C.decisions || [], assumptions: C.assumptions || [], questions: C.questions || [],
 };
 const TOKENS = fs.readFileSync(C.meta.tokens ? path.resolve(CONTENT_DIR, C.meta.tokens) : path.join(HERE, 'tokens.css'), 'utf8');
@@ -220,6 +233,22 @@ footer{padding:22px 5vw;border-top:1px solid var(--border);font-size:12px}a{colo
 ul.check{list-style:none;margin:0;padding:0}ul.check li.slice{padding:10px 0;border-bottom:1px solid var(--border)}ul.check .box{display:inline-block;width:16px;height:16px;border:1.5px solid var(--border-strong);border-radius:4px;vertical-align:-3px;margin-right:8px;text-align:center;font-size:11px;line-height:13px}
 ul.check .box.on{background:var(--success-text);border-color:var(--success-text);color:#fff}ul.check ul{margin:6px 0 0 26px;padding:0;font-size:13px}ul.check code{font-size:12px;word-break:break-word}
 .sst{display:inline-block;font-size:11px;font-weight:700;border-radius:var(--radius-pill);padding:1px 8px;background:var(--surface-subtle);color:var(--text-muted)}.sst.done{background:var(--success-surface);color:var(--success-text)}.sst.review{background:var(--warning-surface);color:var(--warning-text)}.sst.progress,.sst.tests{background:var(--info-surface);color:var(--action)}
+.slicechips{position:sticky;top:64px;z-index:4;display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 12px;background:var(--surface-subtle)}.slicechips a{text-decoration:none;color:var(--text-heading)}
+.tl-row{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:center;margin:6px 0}.tl-label{font-size:13px;font-weight:650}
+.tl-track{position:relative;height:18px;background:var(--surface-subtle);border-radius:var(--radius-sm);overflow:hidden}
+.seg{position:absolute;top:2px;bottom:2px;min-width:6px;border-radius:4px;background:var(--action)}.seg-key{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px 0 10px;vertical-align:-2px;background:var(--action)}
+.k-tests{background:var(--info-border)}.k-approved{background:var(--success-border)}.k-built,.k-build{background:var(--action)}.k-fix,.k-review{background:var(--warning-border)}.k-brief{background:var(--border-strong)}
+.tl-axis{display:flex;justify-content:space-between;font-size:12px;margin:4px 0 0 74px}.tl-legend{font-size:12px;margin:6px 0 0}
+ul.cards li.slice{padding:16px 0}ul.cards h4{margin:14px 0 6px}ul.cards .cardhead{margin-top:0;font-size:17px}ul.cards details{margin:6px 0;padding:8px 12px}
+.dbtables{display:flex;flex-wrap:wrap;gap:12px}.dbtable{border:1.5px solid var(--border-strong);border-radius:var(--radius-md);padding:8px 12px;min-width:160px;background:var(--surface)}.dbtable.new{border-style:dashed;border-color:var(--action)}
+.dbtable ul{list-style:none;margin:6px 0 0;padding:0;font-size:13px}.col.new{color:var(--success-text);font-weight:650}.col.new::after{content:' · new';font-size:11px}.col.changed{color:var(--warning-text)}.col.removed{text-decoration:line-through;color:var(--text-muted)}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}.shots figure{margin:0}.shots figcaption{font-size:12px;color:var(--text-muted)}
+.shots img,.built img{width:100%;height:auto;display:block;border:1px solid var(--border);border-radius:var(--radius-md)}
+.pair{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}.pair.on{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.built{margin:0}.built figcaption{font-size:12px;color:var(--text-muted);margin-bottom:6px}
+fieldset.answer{border:1px solid var(--border);border-radius:var(--radius-lg);margin:0 0 16px;padding:10px 14px;display:grid;gap:6px;font-size:14px}
+fieldset.answer textarea,#answersout{width:100%;font:inherit;font-size:14px;padding:8px;border:1px solid var(--border-strong);border-radius:var(--radius-md);background:var(--surface)}
+ol.guide{list-style:none;padding:0;margin:0}ol.guide li{padding:10px 0;border-bottom:1px solid var(--border)}ol.guide .num{font-weight:800;margin-right:8px}ol.guide pre{white-space:pre-wrap;font-size:12px}
+@media(max-width:700px){.pair.on{grid-template-columns:minmax(0,1fr)}.tl-axis{margin-left:0}.slicechips{top:56px}}
 @media(max-width:1100px){.layout{grid-template-columns:230px 1fr}.below{grid-template-columns:1fr}}
 @media(max-width:700px){header{padding:24px 16px}main{padding:20px 16px}nav{padding:10px 16px;gap:6px}nav button{font-size:13px;padding:8px 12px}
 .layout{display:block}.sidebar{position:static;max-height:260px;margin-bottom:18px;border-bottom:1px solid var(--border)}.card{padding:18px}
@@ -228,7 +257,7 @@ ul.check .box.on{background:var(--success-text);border-color:var(--success-text)
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const m = C.meta;
 const PAGE_BUDGET_BYTES = 12e6;
-const TABS = [...(plan ? [['progress', 'Build progress']] : []), ['stories', 'User stories'], ['build', 'How it works &amp; build'], ['questions', 'Questions &amp; next steps']];
+const TABS = [...(hasProgress ? [['progress', 'Build progress']] : []), ['stories', 'User stories'], ['build', 'How it works &amp; build'], ['questions', 'Questions &amp; next steps']];
 const tabButton = ([id, label], i) => `<button role="tab" id="tab-${id}" data-tab="${id}" aria-selected="${i === 0}" aria-controls="${id}"${i ? ' tabindex="-1"' : ''}>${label}</button>`;
 const footerLinks = [['source-mapping.json', 'Story source mapping'], ['report.md', 'Review report']];
 if (m.scopeMarkdown) footerLinks.push([m.scopeMarkdown, 'Technical scope (markdown)']);
@@ -240,11 +269,11 @@ const HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <nav role="tablist" aria-label="Scope sections">
 ${TABS.map(tabButton).join('\n')}</nav>
 <main>
-${plan ? `<section id="progress" role="tabpanel" aria-labelledby="tab-progress"></section>\n` : ''}<section id="stories" role="tabpanel" aria-labelledby="tab-stories"${plan ? ' hidden' : ''}><div class="layout"><aside><div class="sidebar" id="storylist"></div></aside>
+${hasProgress ? `<section id="progress" role="tabpanel" aria-labelledby="tab-progress"></section>\n` : ''}<section id="stories" role="tabpanel" aria-labelledby="tab-stories"${hasProgress ? ' hidden' : ''}><div class="layout"><aside><div class="sidebar" id="storylist"></div></aside>
 <div><article class="card"><div class="storyhead" id="storyhead"></div>
-<div class="walk"><div><div class="frame"><div class="chrome"><i></i><i></i><i></i><span id="screentitle"></span><span class="st" id="screenstatus"></span></div>
+<div class="walk"><div class="pair" id="pair"><div><div class="frame"><div class="chrome"><i></i><i></i><i></i><span id="screentitle"></span><span class="st" id="screenstatus"></span></div>
 <div class="viewport" id="viewport"><div class="sizer" id="sizer"></div></div></div>
-<p class="legend muted" id="legend"></p></div>
+<p class="legend muted" id="legend"></p></div><figure class="built" id="built" hidden></figure></div>
 <div class="below"><div class="caption" aria-live="polite" id="caption"></div>
 <div><div class="controls"><button id="prev">← Previous</button><button id="next" class="next">Next →</button></div>
 <div id="outcome"></div><div id="steps" class="steps" aria-label="Walkthrough steps"></div></div></div></div>
@@ -256,7 +285,7 @@ ${plan ? `<section id="progress" role="tabpanel" aria-labelledby="tab-progress">
 </main>
 <footer>Works offline. ${footerLinks.map(([href, label]) => `<a href="${esc(href)}">${label}</a>`).join(' · ')}</footer>
 <script>const D=${JSON.stringify(DATA).replace(/</g, '\\u003c')};</script>
-${plan ? `<script>${fs.readFileSync(path.join(HERE, 'progress.js'), 'utf8')}</script>\n` : ''}<script>${fs.readFileSync(path.join(HERE, 'page.js'), 'utf8')}</script></body></html>`;
+${hasProgress ? `<script>${fs.readFileSync(path.join(HERE, 'progress.js'), 'utf8')}</script>\n` : ''}<script>${fs.readFileSync(path.join(HERE, 'page.js'), 'utf8')}</script></body></html>`;
 
 function checkBudget(html) {
   const bytes = Buffer.byteLength(html);

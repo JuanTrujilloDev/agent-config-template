@@ -42,6 +42,18 @@
     return (progress[sl.id] || {}).status || 'todo';
   }
 
+  function builtShotFor(storyId, stepNumber) {
+    const shots = Object.values(progress).flatMap(p => ((p.fe || {}).shots || []).map(sh => ({ ...sh, slice: p.slice })));
+    return shots.filter(sh => sh.flow === storyId && sh.step === stepNumber).sort((a, b) => b.width - a.width)[0];
+  }
+
+  function renderBuilt() {
+    const shot = builtShotFor(story.id, step + 1);
+    $('built').hidden = !shot;
+    $('pair').classList.toggle('on', Boolean(shot));
+    $('built').innerHTML = shot ? `<figcaption>Built · slice ${esc(shot.slice)} · ${esc(shot.width)} px${shot.caption ? ' · ' + esc(shot.caption) : ''}</figcaption><img src="${shot.src}" alt="Built screen for step ${step + 1}">` : '';
+  }
+
   function tagPill(tag) {
     if (!tag) return '';
     return `<span class="pill ${esc(tag.split(' ')[0])}">${esc(tag)}</span>`;
@@ -95,6 +107,7 @@
       `<button data-step="${i}" ${i === step ? 'aria-current="step"' : ''} aria-label="Step ${i + 1}: ${esc(s.action)}">${i + 1}. ${esc(s.action)}</button>`).join('');
     $('legend').innerHTML = sc.legend ? esc(sc.legend) : LEGEND[sc.status];
     const img = sc.img ? D.images[sc.img] : null;
+    renderBuilt();
     $('source').textContent = img ? `${img.origin} Region ${sc.crop.join(', ')} (x, y, w, h). Overlays are HTML drawn for this scope.` : 'Diagram drawn for this scope.';
     drawScreen(sc);
   }
@@ -183,12 +196,74 @@
       <p><b>Why it matters:</b> ${esc(q.why)}</p><p><b>Default if no answer:</b> ${esc(q.def)}</p></details>`;
   }
 
+  const DRAFT_KEY = 'scope-answers:' + D.meta.title;
+
+  function loadDraft() {
+    try {
+      return JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  }
+
+  function saveDraft(draft) {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      $('copystatus').textContent = 'This browser keeps no draft; copy your answers before you close the page.';
+    }
+  }
+
+  function answerBox(q) {
+    const name = 'a-' + esc(q.id);
+    return `<fieldset class="answer" data-q="${esc(q.id)}"><legend class="muted">Your answer</legend>
+      <label><input type="radio" name="${name}" value="default" checked> Take the default</label>
+      <label><input type="radio" name="${name}" value="answer"> Answer differently</label>
+      <textarea rows="2" aria-label="Answer or note: ${esc(q.text)}" placeholder="Your answer, or a note on the default"></textarea></fieldset>`;
+  }
+
+  const boxOf = q => document.querySelector(`[data-q="${CSS.escape(q.id)}"]`);
+  const answerOf = q => ({ custom: boxOf(q).querySelector('input[value="answer"]').checked, note: boxOf(q).querySelector('textarea').value.trim() });
+
+  function restoreDraft() {
+    const draft = loadDraft();
+    D.questions.filter(q => draft[q.id]).forEach(q => {
+      boxOf(q).querySelector(`input[value="${draft[q.id].custom ? 'answer' : 'default'}"]`).checked = true;
+      boxOf(q).querySelector('textarea').value = draft[q.id].note || '';
+    });
+  }
+
+  function answerLine(q, i) {
+    const { custom, note } = answerOf(q);
+    const onDefault = note ? `Default: ${q.def} Note: ${note}` : `Default: ${q.def}`;
+    return `${i + 1}. **${q.text}** ${custom ? `Answer: ${note}` : onDefault}`;
+  }
+
+  function copyAnswers() {
+    const heading = `## Round ${(Number(D.meta.round) || 0) + 1} decisions (${D.meta.reviewer || 'reviewer'}, ${new Date().toLocaleDateString('sv')})`;
+    const text = [heading, '', ...D.questions.map(answerLine)].join('\n') + '\n';
+    const say = message => { $('copystatus').textContent = message; };
+    $('answersout').value = text;
+    if (!navigator.clipboard) return say('Select the text below and copy it.');
+    return navigator.clipboard.writeText(text).then(() => say('Copied. Paste it in the thread.'), () => say('Copy was blocked here: select the text below and copy it.'));
+  }
+
+  function answersPanel() {
+    if (!D.questions.length) return '';
+    return `<div class="controls"><button id="copyanswers" class="next">Copy answers</button><span id="copystatus" class="muted" aria-live="polite"></span></div>
+      <textarea id="answersout" rows="6" readonly aria-label="Answers to paste in the thread"></textarea>`;
+  }
+
   function renderQuestions() {
-    const open = D.questions.length ? D.questions.map(questionHtml).join('') : '<p>None. Every question is answered and listed under Decided.</p>';
+    const open = D.questions.length ? D.questions.map(q => questionHtml(q) + answerBox(q)).join('') : '<p>None. Every question is answered and listed under Decided.</p>';
     $('questions').innerHTML = `<h2>Questions &amp; next steps</h2><p>Decisions already made are separate from what's still open. Each open question has a default, so work can start.</p>
       <div class="card"><h3>Decided</h3>${table(null, D.decisions, (c, i) => i === 2 ? `<td class="muted">${esc(c)}</td>` : `<td>${i ? esc(c) : `<b>${esc(c)}</b>`}</td>`)}</div>
       <div class="card"><h3>Assumed unless you say otherwise</h3><ul>${D.assumptions.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
-      <div class="card" id="openquestions"><h3>Open questions</h3>${open}</div>`;
+      <div class="card" id="openquestions"><h3>Open questions</h3>${open}${answersPanel()}</div>`;
+    if (!D.questions.length) return;
+    restoreDraft();
+    $('copyanswers').addEventListener('click', copyAnswers);
+    $('openquestions').addEventListener('input', () => saveDraft(Object.fromEntries(D.questions.map(q => [q.id, answerOf(q)]))));
   }
 
   // ---------- tabs ----------
