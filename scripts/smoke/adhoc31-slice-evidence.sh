@@ -16,3 +16,6 @@ fi
 if command -v node >/dev/null 2>&1; then
   check "adhoc31 page tests pass or skip without Playwright" "0" "$(node --test "$A31_SP/page.test.mjs" >/dev/null 2>&1; echo $?)"
 fi
+if command -v node >/dev/null 2>&1; then
+  check "adhoc31 roadmap tests pass" "0" "$(node --test "$A31_SP/roadmap.test.mjs" >/dev/null 2>&1; echo $?)"
+fi
