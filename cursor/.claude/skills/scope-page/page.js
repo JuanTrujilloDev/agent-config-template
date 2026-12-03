@@ -51,7 +51,12 @@
     const shot = builtShotFor(story.id, step + 1);
     $('built').hidden = !shot;
     $('pair').classList.toggle('on', Boolean(shot));
-    $('built').innerHTML = shot ? `<figcaption>Built · slice ${esc(shot.slice)} · ${esc(shot.width)} px${shot.caption ? ' · ' + esc(shot.caption) : ''}</figcaption><img src="${shot.src}" alt="Built screen for step ${step + 1}">` : '';
+    if (!shot) {
+      $('built').innerHTML = '';
+      return;
+    }
+    const caption = [`Built · slice ${shot.slice}`, `${shot.width} px`, shot.caption].filter(Boolean).map(esc).join(' · ');
+    $('built').innerHTML = `<figcaption>${caption}</figcaption><img src="${shot.src}" alt="Built screen for step ${step + 1}">`;
   }
 
   function tagPill(tag) {
@@ -196,7 +201,7 @@
       <p><b>Why it matters:</b> ${esc(q.why)}</p><p><b>Default if no answer:</b> ${esc(q.def)}</p></details>`;
   }
 
-  const DRAFT_KEY = 'scope-answers:' + D.meta.title;
+  const DRAFT_KEY = `scope-answers:${D.meta.title}:round-${D.meta.round ?? ''}`;
 
   function loadDraft() {
     try {
@@ -240,7 +245,9 @@
   }
 
   function copyAnswers() {
-    const heading = `## Round ${(Number(D.meta.round) || 0) + 1} decisions (${D.meta.reviewer || 'reviewer'}, ${new Date().toLocaleDateString('sv')})`;
+    const today = new Date();
+    const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+    const heading = `## Round ${(Number(D.meta.round) || 0) + 1} decisions (${D.meta.reviewer || 'reviewer'}, ${date})`;
     const text = [heading, '', ...D.questions.map(answerLine)].join('\n') + '\n';
     const say = message => { $('copystatus').textContent = message; };
     $('answersout').value = text;

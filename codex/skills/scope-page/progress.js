@@ -52,32 +52,36 @@
   }
 
   function doneWhen(p) {
-    const items = (p.done_when || []).map(d => `<li><code>${esc(d.test)}</code>${d.ts.length ? ' → ' + esc(d.ts.join(', ')) : ''}</li>`);
+    const items = (p.done_when || []).map(d => `<li><code>${esc(d.test)}</code>${d.ts?.length ? ' → ' + esc(d.ts.join(', ')) : ''}</li>`);
     return items.length ? `<h4>Done when</h4><ul>${items.join('')}</ul>` : '';
   }
 
   function linesByRow(p) {
     if (!p.lines) return '';
     const files = row => row.files.map(f => `<li><code>${esc(f.path)}</code> +${f.add} −${f.del}${f.new ? ' · new' : ''}</li>`).join('');
-    const rows = p.lines.rows.map(row => `<details><summary>${esc(row.row)} · +${row.add} −${row.del} · ${row.files.length} files</summary><ul>${files(row)}</ul></details>`).join('');
+    const rows = (p.lines.rows || []).map(row => `<details><summary>${esc(row.row)} · +${row.add} −${row.del} · ${row.files.length} files</summary><ul>${files(row)}</ul></details>`).join('');
     return `<h4>Lines by row · +${p.lines.code} code, +${p.lines.test} test, +${p.lines.docs} docs, −${p.lines.del}</h4>${rows}`;
   }
 
   function testsAndReviews(p) {
     const counts = Object.entries(p.tests || {}).filter(([, t]) => typeof t === 'object');
-    const report = ([name, t]) => `<li><b>${esc(name)}</b> ${'findings' in t ? `${t.passed ? 'passed' : 'failed'} · ${t.findings} findings` : `${t.passed} passed · ${t.failed} failed · ${t.skipped} skipped`}</li>`;
+    const verdict = t => `${t.passed ? 'passed' : 'failed'} · ${t.findings} findings`;
+    const tally = t => `${t.passed} passed · ${t.failed} failed · ${t.skipped} skipped`;
+    const report = ([name, t]) => `<li><b>${esc(name)}</b> ${'findings' in t ? verdict(t) : tally(t)}</li>`;
     const note = p.tests?.suite_note ? `<p class="muted">${esc(p.tests.suite_note)}</p>` : '';
-    const rounds = (p.reviews || []).map(r => `<li>Round ${esc(r.round)} · ${esc(r.by)} · ${esc(r.axis)} · ${esc(r.blockers)} blockers, ${esc(r.fixed)} fixed${r.note ? ' · ' + esc(r.note) : ''}</li>`);
-    const tests = counts.length ? `<h4>Tests</h4><ul>${counts.map(report).join('')}</ul>${note}` : '<h4>Tests</h4><p class="muted">Not recorded.</p>';
+    const round = r => [`Round ${r.round}`, r.by, r.axis, `${r.blockers ?? 0} blockers, ${r.fixed ?? 0} fixed`, r.note].filter(Boolean).map(esc).join(' · ');
+    const rounds = (p.reviews || []).map(r => `<li>${round(r)}</li>`);
+    const list = counts.length ? `<ul>${counts.map(report).join('')}</ul>` : '';
+    const tests = list || note ? `<h4>Tests</h4>${list}${note}` : '<h4>Tests</h4><p class="muted">Not recorded.</p>';
     return tests + (rounds.length ? `<h4>Review rounds</h4><ul>${rounds.join('')}</ul>` : '');
   }
 
   function dbDiagram(db) {
     const col = c => `<li class="col ${esc(c.state)}" data-col="${esc(c.name)}">${esc(c.name)} <small>${esc(c.type || '')}${c.fk ? ' → ' + esc(c.fk) : ''}</small></li>`;
-    const constraints = t => (t.constraints.length ? `<small>${esc(t.constraints.join(', '))}</small>` : '');
-    const table = t => `<div class="dbtable ${esc(t.state)}" data-table="${esc(t.name)}"><b>${esc(t.name)}</b><ul>${t.columns.map(col).join('')}</ul>${constraints(t)}</div>`;
+    const constraints = t => (t.constraints?.length ? `<small>${esc(t.constraints.join(', '))}</small>` : '');
+    const table = t => `<div class="dbtable ${esc(t.state)}" data-table="${esc(t.name)}"><b>${esc(t.name)}</b><ul>${(t.columns || []).map(col).join('')}</ul>${constraints(t)}</div>`;
     const migration = m => `${esc(m.name)}${m.kind === 'data' ? ' (data)' : ''}`;
-    return `<h4>Tables</h4><div class="dbtables">${db.tables.map(table).join('')}</div><p class="muted">Migrations: ${db.migrations.map(migration).join(', ')}</p>`;
+    return `<h4>Tables</h4><div class="dbtables">${(db.tables || []).map(table).join('')}</div><p class="muted">Migrations: ${(db.migrations || []).map(migration).join(', ')}</p>`;
   }
 
   function endpoints(list) {
@@ -96,7 +100,8 @@
   }
 
   function cardHead(sl, p) {
-    const mr = /^https?:\/\//.test(p.mr_url || '') ? ` · <a href="${esc(p.mr_url)}">${esc(p.mr || 'MR')}</a>` : (p.mr ? ' · ' + esc(p.mr) : '');
+    const plainMr = p.mr ? ' · ' + esc(p.mr) : '';
+    const mr = /^https?:\/\//.test(p.mr_url || '') ? ` · <a href="${esc(p.mr_url)}">${esc(p.mr || 'MR')}</a>` : plainMr;
     const facts = [p.branch && `<code>${esc(p.branch)}</code>`, p.head && `head <code>${esc(p.head)}</code>`, p.updated && esc(when(p.updated))].filter(Boolean).join(' · ');
     return `<h4 class="cardhead"><span class="box${p.status === 'done' ? ' on' : ''}">${p.status === 'done' ? '✓' : ''}</span>${esc(sl.id)} · ${esc(sl.layer)} · ${esc(sl.name)}${mr} · ${pill(p.status)}</h4><p class="muted">${facts}</p>`;
   }
