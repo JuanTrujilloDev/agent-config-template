@@ -5,6 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { tablesIn } from './markdown.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const contentFile = process.argv[2];
@@ -80,25 +81,51 @@ const V2_TYPES = {
   stories: 'string', includes: 'string', mr_url: 'string', done_when: 'array', commits: 'array', phases: 'array',
   endpoints: 'array', review: 'array', reviews: 'array', lines: 'object', db: 'object', tests: 'object', fe: 'object',
 };
-const typeOf = value => (Array.isArray(value) ? 'array' : typeof value);
 const isFlowStep = (flow, step) => Number.isInteger(step) && step >= 1 && step <= (storyById[flow]?.steps.length ?? 0);
+const shotPath = (p, sh) => path.join(CONTENT_DIR, 'evidence', p.slice, sh.file);
+
+function typeOf(value) {
+  if (value === null) return 'null';
+  return Array.isArray(value) ? 'array' : typeof value;
+}
+
+function typeError(p) {
+  const fields = { ...V2_TYPES, ...(p.fe && 'shots' in p.fe ? { 'fe.shots': 'array' } : {}) };
+  const valueOf = key => (key === 'fe.shots' ? p.fe.shots : p[key]);
+  const wrong = Object.entries(fields).find(([key, type]) => (key in p || key === 'fe.shots') && typeOf(valueOf(key)) !== type);
+  return wrong && `${wrong[0]} must be of type ${wrong[1]}, not ${typeOf(valueOf(wrong[0]))}`;
+}
+
+function phaseError(p) {
+  const i = (p.phases || []).findIndex(ph => !PHASE_KINDS.includes(ph?.kind));
+  return i >= 0 && `phases[${i}].kind ${JSON.stringify(p.phases[i]?.kind)} (use ${PHASE_KINDS.join(', ')})`;
+}
+
+function shotError(p, sh) {
+  if (!isFlowStep(sh?.flow, sh?.step)) return `step ${sh?.step} is not a step of flow ${sh?.flow}`;
+  if (!MIME[path.extname(sh.file).toLowerCase()]) return `file ${sh.file} is not an image type the page embeds`;
+  return fs.existsSync(shotPath(p, sh)) ? null : `file ${sh.file} is not in _build/evidence/${p.slice}/`;
+}
+
+function shotsError(p) {
+  const errors = (p.fe?.shots || []).map(sh => shotError(p, sh));
+  const i = errors.findIndex(Boolean);
+  return i >= 0 && `fe.shots[${i}].${errors[i]}`;
+}
 
 function validateV2(f, p) {
-  const where = `progress/${f}`;
-  const wrong = Object.entries(V2_TYPES).find(([key, type]) => key in p && typeOf(p[key]) !== type);
-  if (wrong) throw new Error(`${where}: ${wrong[0]} must be ${wrong[1] === 'array' ? 'an' : 'a'} ${wrong[1]}, not ${typeOf(p[wrong[0]])}`);
-  const phase = (p.phases || []).findIndex(ph => !PHASE_KINDS.includes(ph.kind));
-  if (phase >= 0) throw new Error(`${where}: phases[${phase}].kind ${JSON.stringify(p.phases[phase].kind)} (use ${PHASE_KINDS.join(', ')})`);
-  const shots = p.fe?.shots || [];
-  const shot = shots.findIndex(sh => !isFlowStep(sh.flow, sh.step));
-  if (shot >= 0) throw new Error(`${where}: fe.shots[${shot}].step ${shots[shot].step} is not a step of flow ${shots[shot].flow}`);
+  const error = typeError(p) || phaseError(p) || shotsError(p);
+  if (error) throw new Error(`progress/${f}: ${error}`);
+}
+
+function embedShot(p, sh) {
+  const file = shotPath(p, sh);
+  const src = `data:${MIME[path.extname(file).toLowerCase()]};base64,` + fs.readFileSync(file).toString('base64');
+  return { ...sh, src, bytes: fs.statSync(file).size };
 }
 
 function embedShots(p) {
-  const shots = (p.fe?.shots || []).map(sh => {
-    const file = path.join(CONTENT_DIR, 'evidence', p.slice, sh.file);
-    return { ...sh, src: `data:${MIME[path.extname(file).toLowerCase()]};base64,` + fs.readFileSync(file).toString('base64'), bytes: fs.statSync(file).size };
-  });
+  const shots = (p.fe?.shots || []).map(sh => embedShot(p, sh));
   return shots.length ? { ...p, fe: { ...p.fe, shots } } : p;
 }
 
@@ -110,18 +137,14 @@ for (const f of plan && fs.existsSync(PROGRESS) ? fs.readdirSync(PROGRESS).filte
   validateV2(f, p);
   progress[p.slice] = embedShots(p);
 }
-const runs = fs.existsSync(path.join(PROGRESS, 'runs.json')) ? parseProgress('runs.json') : null;
-
-function tablesOf(markdown) {
-  const blocks = markdown.split(/\n(?!\|)/).map(block => block.split('\n').filter(line => line.trim().startsWith('|')));
-  return blocks.filter(rows => rows.length > 2).map(rows => rows.map(line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim())));
-}
+const runs = plan && fs.existsSync(path.join(PROGRESS, 'runs.json')) ? parseProgress('runs.json') : null;
 
 function closeoutFrom(file) {
-  const table = tablesOf(fs.readFileSync(file, 'utf8')).find(rows => rows[0].some(cell => /^result$/i.test(cell)));
+  const isResult = cell => /^result$/i.test(cell);
+  const table = tablesIn(fs.readFileSync(file, 'utf8')).find(rows => rows[0].some(isResult));
   if (!table) return null;
-  const col = table[0].findIndex(cell => /^result$/i.test(cell));
-  const results = table.slice(2).map(row => (row[col] || '').toLowerCase());
+  const col = table[0].findIndex(isResult);
+  const results = table.slice(1).map(row => (row[col] || '').toLowerCase()).filter(Boolean);
   const counts = [...new Set(results)].map(result => ({ result, n: results.filter(r => r === result).length }));
   return { source: path.basename(file), counts, summary: counts.map(c => `${c.n} ${c.result}`).join(', ') };
 }
@@ -238,7 +261,8 @@ ${plan ? `<script>${fs.readFileSync(path.join(HERE, 'progress.js'), 'utf8')}</sc
 function checkBudget(html) {
   const bytes = Buffer.byteLength(html);
   if (bytes <= PAGE_BUDGET_BYTES) return;
-  const contentImages = Object.values(C.images || {}).map(img => ({ file: img.path, bytes: fs.statSync(path.resolve(CONTENT_DIR, img.path)).size }));
+  const fromDesign = file => path.relative(path.join(CONTENT_DIR, '..'), file);
+  const contentImages = Object.values(C.images || {}).map(img => path.resolve(CONTENT_DIR, img.path)).map(file => ({ file: fromDesign(file), bytes: fs.statSync(file).size }));
   const shots = Object.values(progress).flatMap(p => (p.fe?.shots || []).map(sh => ({ file: `_build/evidence/${p.slice}/${sh.file}`, bytes: sh.bytes })));
   const largest = [...contentImages, ...shots].sort((a, b) => b.bytes - a.bytes).slice(0, 5);
   throw new Error(`index.html is ${(bytes / 1e6).toFixed(1)} MB, over the 12 MB budget. Largest images: ${largest.map(i => `${i.file} (${(i.bytes / 1e6).toFixed(1)} MB)`).join(', ')}`);

@@ -1,9 +1,8 @@
 (function () {
   'use strict';
   const root = document.getElementById('progress');
-  if (!root || !D.plan) return;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  const progress = D.progress || {};
+  const progress = D.progress;
   const STATUS_CLASS = { todo: '', 'tests approved': 'tests', 'in progress': 'progress', review: 'review', done: 'done' };
   const statusOf = sl => (progress[sl.id] || {}).status || 'todo';
 

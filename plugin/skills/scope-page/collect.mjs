@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { tablesIn } from './markdown.mjs';
 
 const USAGE = 'Usage: node .claude/skills/scope-page/collect.mjs <design folder> <ID> <n> [--status <s>] [--mr <n>]\n       node .claude/skills/scope-page/collect.mjs <design folder> --refresh-merged';
 const STATUSES = ['todo', 'tests approved', 'in progress', 'review', 'done'];
@@ -68,9 +69,7 @@ function section(text, heading) {
 }
 
 function tableRows(body) {
-  const rows = body.split('\n').filter(line => line.trim().startsWith('|'))
-    .map(line => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|')));
-  return rows.slice(1).filter(row => !/^[-: ]+$/.test(row[0]));
+  return tablesIn(body)[0]?.slice(1) ?? [];
 }
 
 const unquote = cell => cell.replace(/^`|`$/g, '');
