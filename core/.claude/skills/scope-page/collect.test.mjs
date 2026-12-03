@@ -191,3 +191,125 @@ describe('collect.mjs core', () => {
     assert.equal(progress(design, 2).status, 'review');
   });
 });
+
+const CREATE_FUND = `from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+    dependencies = [("demo", "0001_initial")]
+
+    operations = [
+        migrations.CreateModel(
+            name="Fund",
+            fields=[
+                ("id", models.BigAutoField(auto_created=True, primary_key=True)),
+                ("status", models.CharField(max_length=20)),
+                ("owner", models.ForeignKey(on_delete=models.CASCADE, to="accounts.user")),
+            ],
+        ),
+    ]
+`;
+
+const ADD_SCORE = `from django.db import migrations, models
+
+
+def fill_scores(apps, schema_editor):
+    pass
+
+
+class Migration(migrations.Migration):
+    dependencies = [("demo", "0002_fund")]
+
+    operations = [
+        migrations.AddField(model_name="fund", name="score", field=models.IntegerField(default=0)),
+        migrations.RunPython(fill_scores, migrations.RunPython.noop),
+    ]
+`;
+
+function evidence(design, files) {
+  for (const [rel, body] of Object.entries(files)) write(design, `_build/evidence/1/${rel}`, body);
+}
+
+describe('collect.mjs layer evidence', () => {
+  test('test_S4_create_model_migration_gives_a_new_table', () => {
+    const { root, design } = demoRepo();
+    commit(root, { 'apps/demo/migrations/0002_fund.py': CREATE_FUND }, 'feat(demo): fund table (DEMO slice 1)');
+    assert.equal(run(root, design, 'DEMO', '1').status, 0);
+    const { db } = progress(design, 1);
+    assert.deepEqual(db.tables[0], {
+      name: 'Fund', state: 'new', constraints: [], columns: [
+        { name: 'id', type: 'BigAutoField', state: 'new' },
+        { name: 'status', type: 'CharField', state: 'new' },
+        { name: 'owner', type: 'ForeignKey', state: 'new', fk: 'accounts.user' },
+      ],
+    });
+    assert.deepEqual(db.migrations, [{ name: '0002_fund', kind: 'schema' }]);
+  });
+
+  test('test_S4_add_field_marks_the_column_new', () => {
+    const { root, design } = demoRepo();
+    commit(root, { 'apps/demo/migrations/0003_fund_score.py': ADD_SCORE }, 'feat(demo): fund score (DEMO slice 1)');
+    assert.equal(run(root, design, 'DEMO', '1').status, 0);
+    const { db } = progress(design, 1);
+    assert.deepEqual(db.tables, [{ name: 'fund', state: 'changed', constraints: [], columns: [{ name: 'score', type: 'IntegerField', state: 'new' }] }]);
+    assert.deepEqual(db.migrations, [{ name: '0003_fund_score', kind: 'data' }]);
+  });
+
+  test('test_S5_added_route_is_listed', () => {
+    const { root, design } = demoRepo();
+    commit(root, { 'apps/demo/urls.py': 'from django.urls import path\n' }, 'chore: urls');
+    git(root, ['checkout', '-q', 'main']);
+    git(root, ['merge', '-q', '--no-ff', '-m', 'urls', 'feature/DEMO-funds-be']);
+    git(root, ['checkout', '-q', 'feature/DEMO-funds-be']);
+    commit(root, { 'apps/demo/urls.py': 'from django.urls import path\n\nurlpatterns = [\n    path("funds/", fund_list),\n]\n' }, 'feat(demo): fund route (DEMO slice 1)');
+    assert.equal(run(root, design, 'DEMO', '1').status, 0);
+    assert.deepEqual(progress(design, 1).endpoints, [{ method: 'GET', path: 'funds/', file: 'apps/demo/urls.py' }]);
+  });
+
+  test('test_S6_junit_report_is_counted', () => {
+    const { root, design } = demoRepo();
+    evidence(design, {
+      'reports/slice.xml': '<?xml version="1.0"?><testsuites><testsuite name="pytest" tests="6" failures="1" errors="0" skipped="0"></testsuite></testsuites>',
+      'reports/suite.json': JSON.stringify({ numPassedTests: 10, numFailedTests: 0, numPendingTests: 2 }),
+      'reports/verify.json': JSON.stringify({ passed: false, files: 3, findings: ['a.py:3: new try'] }),
+      'reports/e2e.json': '{"broken',
+    });
+    const result = run(root, design, 'DEMO', '1');
+    assert.equal(result.status, 0, result.stderr);
+    const { tests } = progress(design, 1);
+    assert.deepEqual(tests.slice, { passed: 5, failed: 1, skipped: 0 });
+    assert.deepEqual(tests.suite, { passed: 10, failed: 0, skipped: 2 });
+    assert.deepEqual(tests.verify, { passed: false, findings: 1 });
+    assert.equal(tests.e2e, undefined);
+    assert.match(result.stderr, /e2e\.json.*cannot parse/);
+  });
+
+  test('test_S6_notes_and_review_rounds_are_copied', () => {
+    const { root, design } = demoRepo();
+    const rounds = [{ round: 1, by: 'code-review', axis: 'Standards', blockers: 0, fixed: 0, note: 'clean' }];
+    evidence(design, {
+      'notes.json': JSON.stringify({ review: [{ file: 'a.py', why: 'the view' }], visual: 'matches the design', suite_note: '2 fail on the base too', access: [{ who: 'admin', codes: ['200'] }] }),
+      'review.json': JSON.stringify(rounds),
+    });
+    assert.equal(run(root, design, 'DEMO', '1').status, 0);
+    const p = progress(design, 1);
+    assert.deepEqual(p.review, [{ file: 'a.py', why: 'the view' }]);
+    assert.equal(p.fe.visual, 'matches the design');
+    assert.equal(p.tests.suite_note, '2 fail on the base too');
+    assert.deepEqual(p.access, [{ who: 'admin', codes: ['200'] }]);
+    assert.deepEqual(p.reviews, rounds);
+  });
+
+  test('test_S7_shots_named_by_flow_step_and_a_large_one_warns', () => {
+    const { root, design } = demoRepo();
+    evidence(design, { 'accept-2-1280.jpg': Buffer.alloc(400 * 1024), 'post-commit-3-390-menu-open.jpg': Buffer.alloc(1024), 'notes.txt': 'x' });
+    const result = run(root, design, 'DEMO', '1');
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(progress(design, 1).fe.shots, [
+      { file: 'accept-2-1280.jpg', flow: 'accept', step: 2, width: 1280 },
+      { file: 'post-commit-3-390-menu-open.jpg', flow: 'post-commit', step: 3, width: 390, caption: 'menu open' },
+    ]);
+    assert.match(result.stderr, /accept-2-1280\.jpg.*over 300 KB/);
+    assert.match(result.stdout, /2 shots/);
+  });
+});
