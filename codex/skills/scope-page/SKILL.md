@@ -30,7 +30,7 @@ Every scoping, plan or design task delivers two things before any epic or code e
 1. **Flows.** The scope holds the user flows only: each story is a step-by-step walk, one screen per step, the last step showing the outcome. No slices yet.
 2. The user approves the scope. Then `architect` designs it and the user approves the design.
 3. **Plan.** Only now add `plan` to `content.mjs`: the design's slices, each naming the flow steps it builds. The page then shows "Built by" chips on each step, a flow → slices diagram per story and a Plan checklist with every slice `todo`. Then `/epic`.
-4. **Progress.** Each slice's thread runs `collect.mjs` at its checkpoints (`tests-first`, `implement`, `/pr`) and rebuilds the page. One writer per file, so parallel slice threads never collide; the user only reads Build progress, the page's first tab once a plan exists.
+4. **Progress.** Each slice's thread runs `collect.mjs` at its checkpoints (`tests-first`, `implement`, `/pr`) and rebuilds the page. One writer per file: only that slice's thread collects into it, and `/slice`'s `--refresh-merged` only sets `done` on a slice that has merged, whose thread is over; so parallel slice threads never collide; the user only reads Build progress, the page's first tab once a plan exists.
 
 Work outside a code repository (`Delivery: guide` in `design.md`) has no slices: after approval, `content.mjs` gets `guide: { steps: [{ id, title, where }] }` instead of `plan`, the step's thread writes `_build/progress/<step id>.json` (`status`, `updated`, optional `check`), and Build progress shows the steps as a numbered checklist. `collect.mjs` does not run there.
 

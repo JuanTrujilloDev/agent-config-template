@@ -325,6 +325,7 @@ def main() -> int:
     count, errors, notes = verify(repo, [Path.cwd() / p for p in args.paths], args.base, args.slice)
     if args.json:
         report = {"passed": not errors, "files": count, "findings": errors}
+        args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     for note in notes:
         print(f"[verify-changed] note: {note}", file=sys.stderr)
