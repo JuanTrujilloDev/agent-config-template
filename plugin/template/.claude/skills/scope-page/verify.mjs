@@ -57,17 +57,20 @@ for (const vp of VIEWPORTS) {
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(URL);
+  const hasProgress = Boolean(await page.$('#tab-progress'));
+  if (hasProgress) await page.click('#tab-stories');
   await page.waitForSelector('.story');
   const stories = await page.$$eval('.story', bs => bs.map(b => b.dataset.story));
   for (const id of stories) await walkStory(page, vp, id);
   const planned = await page.evaluate(() => (D.plan ? D.plan.slices.length : 0));
   if (planned) {
-    await page.click('#tab-build');
+    await page.click('#tab-progress');
     ok(await page.$$eval('#plancheck li.slice', li => li.length) === planned, `${vp.name}: Plan checklist does not list every slice`);
+    await page.click('#tab-build');
     ok(await page.$$eval('#planflows .bar', b => b.length) >= planned, `${vp.name}: flow → slices diagram misses a slice`);
     await page.click('#tab-stories');
   }
-  for (const tab of ['build', 'questions', 'stories']) {
+  for (const tab of [...(hasProgress ? ['progress'] : []), 'build', 'questions', 'stories']) {
     await page.click(`#tab-${tab}`);
     ok(await page.isVisible(`#${tab}`), `${vp.name}: tab ${tab} not visible`);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);

@@ -13,7 +13,6 @@
   const B = D.build;
   const P = D.plan;
   const progress = D.progress || {};
-  const STATUS_CLASS = { todo: '', 'tests approved': 'tests', 'in progress': 'progress', review: 'review', done: 'done' };
   let story = D.stories[0];
   let step = 0;
   const IMG = {};
@@ -155,24 +154,11 @@
     }).join('') + '</div>';
   }
 
-  function planChecklist() {
-    const items = P.slices.map(sl => {
-      const p = progress[sl.id] || {};
-      const st = statusOf(sl);
-      const review = (p.review || []).map(r => `<li><code>${esc(r.file)}</code>${r.lines ? ' ' + esc(r.lines) : ''}: ${esc(r.why)}</li>`).join('');
-      return `<li class="slice"><span class="box${st === 'done' ? ' on' : ''}">${st === 'done' ? '✓' : ''}</span><b>${esc(sl.id)} · ${esc(sl.layer)}</b> ${esc(sl.name)}` +
-        `${p.mr ? ' · ' + esc(p.mr) : ''} · <span class="sst ${STATUS_CLASS[st]}">${esc(st)}</span>${p.updated ? ` <small>${esc(p.updated)}</small>` : ''}` +
-        `${review ? `<ul>${review}</ul>` : ''}</li>`;
-    }).join('');
-    const done = P.slices.filter(sl => statusOf(sl) === 'done').length;
-    return `<div class="card" id="plancheck"><h3>Plan checklist · ${done} of ${P.slices.length} done</h3><p class="muted">Each slice's own thread writes its progress file; this list only reads them. Files to review come from the slice's Placement rows.</p><ul class="check">${items}</ul></div>`;
-  }
-
   function renderBuild() {
     const efforts = B.efforts || [];
     const total = efforts.reduce((n, e) => n + hours(e.rows), 0);
     const parts = [`<h2>How it works &amp; build</h2>${B.intro ? `<p>${esc(B.intro)}</p>` : ''}`];
-    if (P) parts.push(planChecklist(), planFlows());
+    if (P) parts.push(planFlows());
     (B.diagrams || []).forEach(id => parts.push(`<div class="card"><h3>${esc(D.screens[id].title)}</h3>${D.screens[id].html}</div>`));
     if (B.codemap) parts.push(`<div class="card"><h3>Today → change, by code location</h3>${table(['Area', 'Today', 'Where', 'Change'], B.codemap,
       (c, i) => i === 2 ? `<td><code>${esc(c)}</code></td>` : `<td>${esc(c)}</td>`)}</div>`);

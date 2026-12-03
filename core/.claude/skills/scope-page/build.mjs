@@ -75,16 +75,61 @@ function parseProgress(f) {
     throw new Error(`Progress ${f}: not valid JSON (${error.message})`);
   }
 }
+const PHASE_KINDS = ['tests', 'approved', 'built', 'fix'];
+const V2_TYPES = {
+  stories: 'string', includes: 'string', mr_url: 'string', done_when: 'array', commits: 'array', phases: 'array',
+  endpoints: 'array', review: 'array', reviews: 'array', lines: 'object', db: 'object', tests: 'object', fe: 'object',
+};
+const typeOf = value => (Array.isArray(value) ? 'array' : typeof value);
+const isFlowStep = (flow, step) => Number.isInteger(step) && step >= 1 && step <= (storyById[flow]?.steps.length ?? 0);
+
+function validateV2(f, p) {
+  const where = `progress/${f}`;
+  const wrong = Object.entries(V2_TYPES).find(([key, type]) => key in p && typeOf(p[key]) !== type);
+  if (wrong) throw new Error(`${where}: ${wrong[0]} must be ${wrong[1] === 'array' ? 'an' : 'a'} ${wrong[1]}, not ${typeOf(p[wrong[0]])}`);
+  const phase = (p.phases || []).findIndex(ph => !PHASE_KINDS.includes(ph.kind));
+  if (phase >= 0) throw new Error(`${where}: phases[${phase}].kind ${JSON.stringify(p.phases[phase].kind)} (use ${PHASE_KINDS.join(', ')})`);
+  const shots = p.fe?.shots || [];
+  const shot = shots.findIndex(sh => !isFlowStep(sh.flow, sh.step));
+  if (shot >= 0) throw new Error(`${where}: fe.shots[${shot}].step ${shots[shot].step} is not a step of flow ${shots[shot].flow}`);
+}
+
+function embedShots(p) {
+  const shots = (p.fe?.shots || []).map(sh => {
+    const file = path.join(CONTENT_DIR, 'evidence', p.slice, sh.file);
+    return { ...sh, src: `data:${MIME[path.extname(file).toLowerCase()]};base64,` + fs.readFileSync(file).toString('base64'), bytes: fs.statSync(file).size };
+  });
+  return shots.length ? { ...p, fe: { ...p.fe, shots } } : p;
+}
+
 const sliceIds = new Set((plan ? plan.slices : []).map(sl => sl.id));
-for (const f of plan && fs.existsSync(PROGRESS) ? fs.readdirSync(PROGRESS).filter(f => f.endsWith('.json')).sort() : []) {
+for (const f of plan && fs.existsSync(PROGRESS) ? fs.readdirSync(PROGRESS).filter(f => f.endsWith('.json') && f !== 'runs.json').sort() : []) {
   const p = parseProgress(f);
   if (!sliceIds.has(p.slice)) throw new Error(`Progress ${f}: unknown slice ${p.slice}`);
   if (!SLICE_STATUS.includes(p.status)) throw new Error(`Progress ${f}: unknown status ${p.status} (use ${SLICE_STATUS.join(', ')})`);
-  progress[p.slice] = p;
+  validateV2(f, p);
+  progress[p.slice] = embedShots(p);
+}
+const runs = fs.existsSync(path.join(PROGRESS, 'runs.json')) ? parseProgress('runs.json') : null;
+
+function tablesOf(markdown) {
+  const blocks = markdown.split(/\n(?!\|)/).map(block => block.split('\n').filter(line => line.trim().startsWith('|')));
+  return blocks.filter(rows => rows.length > 2).map(rows => rows.map(line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim())));
 }
 
+function closeoutFrom(file) {
+  const table = tablesOf(fs.readFileSync(file, 'utf8')).find(rows => rows[0].some(cell => /^result$/i.test(cell)));
+  if (!table) return null;
+  const col = table[0].findIndex(cell => /^result$/i.test(cell));
+  const results = table.slice(2).map(row => (row[col] || '').toLowerCase());
+  const counts = [...new Set(results)].map(result => ({ result, n: results.filter(r => r === result).length }));
+  return { source: path.basename(file), counts, summary: counts.map(c => `${c.n} ${c.result}`).join(', ') };
+}
+const QA = path.join(CONTENT_DIR, '..', 'qa-results.md');
+const closeout = plan && fs.existsSync(QA) ? closeoutFrom(QA) : null;
+
 const DATA = {
-  meta: C.meta, images, screens: C.screens, stories: C.stories, build: C.build || {}, plan, progress,
+  meta: C.meta, images, screens: C.screens, stories: C.stories, build: C.build || {}, plan, progress, runs, closeout,
   decisions: C.decisions || [], assumptions: C.assumptions || [], questions: C.questions || [],
 };
 const TOKENS = fs.readFileSync(C.meta.tokens ? path.resolve(CONTENT_DIR, C.meta.tokens) : path.join(HERE, 'tokens.css'), 'utf8');
@@ -159,6 +204,9 @@ ul.check .box.on{background:var(--success-text);border-color:var(--success-text)
 `;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const m = C.meta;
+const PAGE_BUDGET_BYTES = 12e6;
+const TABS = [...(plan ? [['progress', 'Build progress']] : []), ['stories', 'User stories'], ['build', 'How it works &amp; build'], ['questions', 'Questions &amp; next steps']];
+const tabButton = ([id, label], i) => `<button role="tab" id="tab-${id}" data-tab="${id}" aria-selected="${i === 0}" aria-controls="${id}"${i ? ' tabindex="-1"' : ''}>${label}</button>`;
 const footerLinks = [['source-mapping.json', 'Story source mapping'], ['report.md', 'Review report']];
 if (m.scopeMarkdown) footerLinks.push([m.scopeMarkdown, 'Technical scope (markdown)']);
 
@@ -167,11 +215,9 @@ const HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <header><div class="brand">${esc(m.product)}</div>
 <h1>${esc(m.heading)}</h1><p>${esc(m.intro)}</p><small>${esc(m.byline)}</small></header>
 <nav role="tablist" aria-label="Scope sections">
-<button role="tab" id="tab-stories" data-tab="stories" aria-selected="true" aria-controls="stories">User stories</button>
-<button role="tab" id="tab-build" data-tab="build" aria-selected="false" aria-controls="build" tabindex="-1">How it works &amp; build</button>
-<button role="tab" id="tab-questions" data-tab="questions" aria-selected="false" aria-controls="questions" tabindex="-1">Questions &amp; next steps</button></nav>
+${TABS.map(tabButton).join('\n')}</nav>
 <main>
-<section id="stories" role="tabpanel" aria-labelledby="tab-stories"><div class="layout"><aside><div class="sidebar" id="storylist"></div></aside>
+${plan ? `<section id="progress" role="tabpanel" aria-labelledby="tab-progress"></section>\n` : ''}<section id="stories" role="tabpanel" aria-labelledby="tab-stories"${plan ? ' hidden' : ''}><div class="layout"><aside><div class="sidebar" id="storylist"></div></aside>
 <div><article class="card"><div class="storyhead" id="storyhead"></div>
 <div class="walk"><div><div class="frame"><div class="chrome"><i></i><i></i><i></i><span id="screentitle"></span><span class="st" id="screenstatus"></span></div>
 <div class="viewport" id="viewport"><div class="sizer" id="sizer"></div></div></div>
@@ -187,8 +233,18 @@ const HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 </main>
 <footer>Works offline. ${footerLinks.map(([href, label]) => `<a href="${esc(href)}">${label}</a>`).join(' · ')}</footer>
 <script>const D=${JSON.stringify(DATA).replace(/</g, '\\u003c')};</script>
-<script>${fs.readFileSync(path.join(HERE, 'page.js'), 'utf8')}</script></body></html>`;
+${plan ? `<script>${fs.readFileSync(path.join(HERE, 'progress.js'), 'utf8')}</script>\n` : ''}<script>${fs.readFileSync(path.join(HERE, 'page.js'), 'utf8')}</script></body></html>`;
 
+function checkBudget(html) {
+  const bytes = Buffer.byteLength(html);
+  if (bytes <= PAGE_BUDGET_BYTES) return;
+  const contentImages = Object.values(C.images || {}).map(img => ({ file: img.path, bytes: fs.statSync(path.resolve(CONTENT_DIR, img.path)).size }));
+  const shots = Object.values(progress).flatMap(p => (p.fe?.shots || []).map(sh => ({ file: `_build/evidence/${p.slice}/${sh.file}`, bytes: sh.bytes })));
+  const largest = [...contentImages, ...shots].sort((a, b) => b.bytes - a.bytes).slice(0, 5);
+  throw new Error(`index.html is ${(bytes / 1e6).toFixed(1)} MB, over the 12 MB budget. Largest images: ${largest.map(i => `${i.file} (${(i.bytes / 1e6).toFixed(1)} MB)`).join(', ')}`);
+}
+
+checkBudget(HTML);
 fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, 'index.html'), HTML);
 
@@ -214,7 +270,9 @@ if (plan) {
     const p = progress[sl.id] || { status: 'todo' };
     lines.push(`- [${p.status === 'done' ? 'x' : ' '}] **${sl.id} · ${sl.layer}** ${sl.name} · ${p.status}${p.mr ? ' · ' + p.mr : ''}`);
     for (const r of p.review || []) lines.push(`  - \`${r.file}\`${r.lines ? ' ' + r.lines : ''}: ${r.why}`);
+    if (p.dod) lines.push(`  - DoD: ${p.dod}`);
   }
+  if (closeout) lines.push('', `Close-out: ${closeout.summary}`);
   fs.writeFileSync(path.join(OUT, 'plan-checklist.md'), lines.join('\n') + '\n');
 }
 console.log('wrote', path.join(OUT, 'index.html'), (fs.statSync(path.join(OUT, 'index.html')).size / 1e6).toFixed(2) + ' MB');
