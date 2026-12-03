@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 
 const USAGE = 'Usage: node .claude/skills/scope-page/collect.mjs <design folder> <ID> <n> [--status <s>] [--mr <n>]\n       node .claude/skills/scope-page/collect.mjs <design folder> --refresh-merged';
 const STATUSES = ['todo', 'tests approved', 'in progress', 'review', 'done'];
-const KINDS = [
+const FILE_KINDS = [
   ['test', /(^|\/)(tests?|__tests__)\/|(^|\/)test_[^/]*$|[._-](test|spec)\.[^/.]+$/],
   ['docs', /(^|\/)docs\/|\.(md|mdx|rst|txt)$/i],
 ];
@@ -19,16 +19,24 @@ function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
 }
 
+function gitOut(...args) {
+  return spawnSync('git', args, { encoding: 'utf8' }).stdout.trim();
+}
+
 function gitOk(...args) {
   return spawnSync('git', args, { stdio: 'ignore' }).status === 0;
 }
 
+function isCommit(ref) {
+  return gitOk('rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
+}
+
 function refOf(name) {
-  return [name, `origin/${name}`].find(ref => gitOk('rev-parse', '--verify', '--quiet', `${ref}^{commit}`));
+  return [name, `origin/${name}`].find(isCommit);
 }
 
 function defaultBranch() {
-  const remote = spawnSync('git', ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], { encoding: 'utf8' }).stdout.trim();
+  const remote = gitOut('symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD');
   return remote.replace(/^origin\//, '') || ['main', 'master'].find(refOf);
 }
 
@@ -39,7 +47,7 @@ function section(text, heading) {
 
 function tableRows(body) {
   const rows = body.split('\n').filter(line => line.trim().startsWith('|'))
-    .map(line => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(cell => cell.trim()));
+    .map(line => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|')));
   return rows.slice(1).filter(row => !/^[-: ]+$/.test(row[0]));
 }
 
@@ -73,9 +81,9 @@ function readSlice(id, n) {
 function resolveRefs(slice) {
   const head = refOf(slice.branch);
   if (!head) fail(`collect.mjs: branch ${slice.branch} (from ${slice.rel}) not found`);
-  const stacked = slice.stacked && refOf(slice.stacked);
-  const base = stacked ? slice.stacked : defaultBranch();
-  const baseRef = stacked || (base && refOf(base));
+  const stackedRef = slice.stacked && refOf(slice.stacked);
+  const base = stackedRef ? slice.stacked : defaultBranch();
+  const baseRef = stackedRef || (base && refOf(base));
   if (!baseRef) fail(`collect.mjs: no base branch for ${slice.branch}; set origin/HEAD or create main`);
   return { head, base, baseRef };
 }
@@ -95,17 +103,15 @@ function commitsOf(range) {
 
 function phasesOf(commits, id, n) {
   const quoted = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const kinds = [
+  const phaseKinds = [
     ['tests', new RegExp(`\\badd slice ${n} tests\\b`, 'i')],
     ['approved', new RegExp(`^docs\\(${quoted}\\): approve slice ${n} tests\\b`)],
-    ['built', new RegExp(`\\(${quoted} slice ${n}\\)$`)],
+    ['built', new RegExp(`^feat\\b.*\\(${quoted} slice ${n}\\)$`)],
   ];
-  let built = false;
-  return commits.flatMap(c => {
-    const kind = kinds.find(([, re]) => re.test(c.subject))?.[0] ?? (built ? 'fix' : null);
-    built = built || kind === 'built';
-    return kind ? [{ kind, at: c.at, sha: c.sha }] : [];
-  });
+  const named = commits.map(c => phaseKinds.find(([, re]) => re.test(c.subject))?.[0]);
+  const firstBuilt = named.indexOf('built');
+  const kindAt = i => named[i] ?? (firstBuilt >= 0 && i > firstBuilt ? 'fix' : null);
+  return commits.flatMap((c, i) => (kindAt(i) ? [{ kind: kindAt(i), at: c.at, sha: c.sha }] : []));
 }
 
 function mapRows() {
@@ -124,21 +130,26 @@ function linesByRow(range, placement) {
     .map(([add, del, file]) => ({ path: file, add: Number(add) || 0, del: Number(del) || 0, new: added.has(file) }));
   const map = mapRows();
   const rows = new Map();
-  files.forEach(f => rows.set(rowOf(f.path, placement, map), [...(rows.get(rowOf(f.path, placement, map)) || []), f]));
-  const kindOf = file => KINDS.find(([, re]) => re.test(file))?.[0] ?? 'code';
+  files.map(f => [rowOf(f.path, placement, map), f]).forEach(([row, f]) => rows.set(row, [...(rows.get(row) ?? []), f]));
+  const kindOf = file => FILE_KINDS.find(([, re]) => re.test(file))?.[0] ?? 'code';
   const total = (list, key) => list.reduce((n, f) => n + f[key], 0);
-  const added_by = kind => total(files.filter(f => kindOf(f.path) === kind), 'add');
+  const addedBy = kind => total(files.filter(f => kindOf(f.path) === kind), 'add');
   return {
-    code: added_by('code'), test: added_by('test'), docs: added_by('docs'), del: total(files, 'del'),
+    code: addedBy('code'), test: addedBy('test'), docs: addedBy('docs'), del: total(files, 'del'),
     rows: [...rows].map(([row, list]) => ({ row, add: total(list, 'add'), del: total(list, 'del'), files: list })),
   };
 }
 
+function webUrl(remote) {
+  const scp = remote.replace(/^git@([^:]+):/, 'https://$1/');
+  const ssh = scp.replace(/^ssh:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\//, 'https://$1/');
+  const withoutCredentials = ssh.replace(/\/\/[^@/]+@/, '//');
+  return withoutCredentials.replace(/\.git$/, '');
+}
+
 function mrOf(value) {
   const n = String(value).replace(/\D/g, '');
-  const remote = spawnSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' }).stdout.trim();
-  const web = remote.replace(/\.git$/, '').replace(/^git@([^:]+):/, 'https://$1/')
-    .replace(/^ssh:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\//, 'https://$1/').replace(/\/\/[^@/]+@/, '//');
+  const web = webUrl(gitOut('remote', 'get-url', 'origin'));
   const github = /github\.com/.test(web);
   const mr = { mr: (github ? '#' : '!') + n };
   return web ? { ...mr, mr_url: `${web}${github ? '/pull/' : '/-/merge_requests/'}${n}` } : mr;
@@ -173,6 +184,10 @@ function collect(folder, id, n, opts) {
   console.log(`slice ${n} · ${progress.status} · ${fileCount} files · +${lines.code} −${lines.del} code`);
 }
 
+function isOpenWork(progress) {
+  return progress.status !== 'done' && Boolean(progress.head) && progress.commits?.length !== 0;
+}
+
 function mergedInto(head, refs) {
   return refs.some(ref => gitOk('merge-base', '--is-ancestor', head, ref));
 }
@@ -180,13 +195,13 @@ function mergedInto(head, refs) {
 function refreshMerged(folder) {
   const dir = path.join(folder, '_build', 'progress');
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => /^\d+\.json$/.test(f)) : [];
-  const all = files.map(f => [path.join(dir, f), readJson(path.join(dir, f))]);
-  const branches = new Set(all.map(([, p]) => p.branch));
-  const targets = [defaultBranch(), ...all.map(([, p]) => p.base).filter(base => base && !branches.has(base))];
-  const refs = [...new Set(targets.filter(Boolean).flatMap(t => [t, `origin/${t}`]))].filter(ref => gitOk('rev-parse', '--verify', '--quiet', `${ref}^{commit}`));
-  const merged = all.filter(([, p]) => p.status !== 'done' && p.head && mergedInto(p.head, refs));
-  merged.forEach(([file, p]) => writeJson(file, { ...p, status: 'done', updated: new Date().toISOString() }));
-  console.log(`refresh-merged: ${merged.length} of ${all.length} slices marked done${merged.map(([, p]) => ' · ' + p.slice).join('')}`);
+  const all = files.map(f => ({ file: path.join(dir, f), progress: readJson(path.join(dir, f)) }));
+  const branches = new Set(all.map(s => s.progress.branch));
+  const targets = [defaultBranch(), ...all.map(s => s.progress.base).filter(base => base && !branches.has(base))];
+  const refs = [...new Set(targets.filter(Boolean).flatMap(t => [t, `origin/${t}`]))].filter(isCommit);
+  const merged = all.filter(s => isOpenWork(s.progress) && mergedInto(s.progress.head, refs));
+  merged.forEach(s => writeJson(s.file, { ...s.progress, status: 'done', updated: new Date().toISOString() }));
+  console.log(`refresh-merged: ${merged.length} of ${all.length} slices marked done${merged.map(s => ' · ' + s.progress.slice).join('')}`);
 }
 
 const { values, positionals } = parseArgs({
