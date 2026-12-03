@@ -2,6 +2,14 @@
 
 How to pull updates from the template into a project that's already configured.
 
+## Upgrading from v0.13.1 to v0.13.2
+
+No breaking change; re-run `update-config`, or the one-command install with `--ref v0.13.2`.
+
+- **What changed.** The changed-lines verifier allows block depth 1 instead of 2, the principles and `implement` ask for a named function instead of a nested block, and `code-review` blocks a new helper that repeats an existing one. The scope page decodes each capture once.
+- **Who needs to act.** Every project that runs `tools/verify_changed.py`. Only added lines are checked, so existing code keeps passing; the first change to a nested block will ask for an extraction.
+- **Command.** `update-config`.
+
 ## Upgrading from v0.13.0 to v0.13.1
 
 No breaking change; re-run `update-config`, or the one-command install with `--ref v0.13.1`.
@@ -131,7 +139,7 @@ git add answers.env   # the source of truth — re-renders the same config later
 
 ```bash
 # 1. Pull the latest template (or check out a tag for stability)
-cd ~/code/agent-config-template && git pull origin main   # or: git checkout v0.13.1
+cd ~/code/agent-config-template && git pull origin main   # or: git checkout v0.13.2
 
 # 2. Preview what would change in your project
 cd ~/code/my-project
@@ -141,7 +149,7 @@ cd ~/code/my-project
 ~/code/agent-config-template/setup.sh --target . --answers ./answers.env --merge
 
 # 4. Commit
-git add .claude/ CLAUDE.md docs/ agent-config.lock.json && git commit -m "chore: upgrade agent-config-template to v0.13.1"
+git add .claude/ CLAUDE.md docs/ agent-config.lock.json && git commit -m "chore: upgrade agent-config-template to v0.13.2"
 ```
 
 A template upgrade (`setup.sh --merge`) is its own `chore:` commit — never mixed into a feature PR.

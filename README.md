@@ -13,6 +13,12 @@
 
 It turns a ticket or an ask into one approved epic of one-case stories, then ships it one layered slice at a time: tests first and locked, code to green, two-axis review, one small PR. Epics and slices live on disk (or on your tracker), so the workflow survives restarts across web, backend, mobile, Unity, desktop, CLI, and data projects.
 
+## v0.13.2 — depth 1 and reuse
+
+- **Block depth 1.** `tools/verify_changed.py` now fails a block inside a block on added lines (it was depth 2): a loop body or a branch that needs a block of its own becomes a named function. The principles say so, and `implement` extracts during its deslop pass.
+- **Reuse before you extract.** Before writing a helper, search for an existing one with `code-query`; a helper another app can use goes in the shared module the architecture map names. `code-review` reports a duplicate helper as a Standards blocker.
+- **Scope page.** Each capture is decoded once and the frame height stays stable while you step through a flow.
+
 ## v0.13.1 — orchestrator-init and architect model pick
 
 - **`orchestrator-init` follows the v0.13 flow.** The skeleton's `AGENTS.md` runs flows, design, plan, `/epic` and slices for repos whose lock lists `architect` (the earlier cycle stays for the others), with one epic thread across the three rounds, an owner gate, and scope pages. `launch-standing-orders.md` gains the Slice gates, Epic orders and High-level orders blocks; state files take an optional `design_folder` and `stage`; the progress check reads each epic's Plan checklist and progress files.
@@ -25,11 +31,6 @@ It turns a ticket or an ask into one approved epic of one-case stories, then shi
 - **Where code goes.** An always-loaded `.claude/rules/architecture-map.md` (yours; `/setup-template` drafts it from measured code) and a `## Placement` table in every slice file; `code-review` fails a changed file outside Placement.
 - **Per-language skills.** `lang-python`, `lang-javascript`, `lang-typescript`, `lang-css`, loaded by file path.
 - Worked example: [docs/guides/plan-design-build.md](docs/guides/plan-design-build.md) and `docs/epics/EXAMPLE/design/`.
-
-## v0.12.1 — bootstrap follow-ups
-
-- `bootstrap.sh --orchestrator <dir> --tracker <name> --approver <name>` (opt-in) also scaffolds an `orchestrator-init` folder after the apply; it needs `uv`, checked before the clone only when the option is given.
-- `bootstrap.sh` no longer prints `setup.sh`'s "Regenerate the STALE-MANAGED files" command, which pointed at its deleted temp clone; the apply refreshes those files itself. A direct `setup.sh` run still prints it.
 
 ## v0.12.0 — one-command install
 
@@ -45,18 +46,18 @@ It turns a ticket or an ask into one approved epic of one-case stories, then shi
 - The always-loaded text drops from about 9.5k to about 3k tokens: one ≤80-line principles file, everything else is a skill loaded on demand.
 - `update-config` upgrades a rendered project and migrates old `docs/specs/` folders to `docs/epics/`.
 
-Upgrade path: `0.10.0 → 0.13.1` via `update-config`; see the [upgrade guide](docs/upgrade-guide.md).
+Upgrade path: `0.10.0 → 0.13.2` via `update-config`; see the [upgrade guide](docs/upgrade-guide.md).
 
 ## Install
 
 At the root of any git repository:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/JuanTrujilloDev/agent-config-template/v0.13.1/bootstrap.sh | sh -s -- --host claude
+curl -fsSL https://raw.githubusercontent.com/JuanTrujilloDev/agent-config-template/v0.13.2/bootstrap.sh | sh -s -- --host claude
 ```
 
 <!-- RELEASE STEP (every release, before tagging): set the tag in the command and the line below, set DEFAULT_REF in bootstrap.sh to the same tag, then set the sha256 to `shasum -a 256 bootstrap.sh`. -->
-`bootstrap.sh` at `v0.13.1`: sha256 `e738cc2d97e464b53fd3906f3233857a9cbb1c315f0806a5bb7bfe36ba0274c2`. It clones the
+`bootstrap.sh` at `v0.13.2`: sha256 `9b17a6b61759c628679fdf2f032151f366812c33760e34ef43702bb1c7527eea`. It clones the
 template at that tag, prints the plan, and writes only after you answer `y`.
 `--host cursor` or `--host codex` for the other hosts.
 
