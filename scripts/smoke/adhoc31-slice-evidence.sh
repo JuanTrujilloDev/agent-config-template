@@ -13,3 +13,6 @@ if command -v node >/dev/null 2>&1; then
 else
   echo "SKIP adhoc31 node not installed; collector not exercised"
 fi
+if command -v node >/dev/null 2>&1; then
+  check "adhoc31 page tests pass or skip without Playwright" "0" "$(node --test "$A31_SP/page.test.mjs" >/dev/null 2>&1; echo $?)"
+fi
