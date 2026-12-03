@@ -27,10 +27,10 @@ export const { meta, images, css, screens, stories, build, plan, decisions, assu
 }
 
 function roadmap(root, epics) {
-  const file = path.join(root, 'orchestrator', 'roadmap.json');
-  put(root, 'orchestrator/roadmap.json', JSON.stringify({ title: 'Running epics', epics }));
+  const file = path.join(root, 'lists', 'roadmap.json');
+  put(root, 'lists/roadmap.json', JSON.stringify({ title: 'Running epics', epics }));
   const result = spawnSync(process.execPath, [path.join(HERE, 'roadmap.mjs'), file], { encoding: 'utf8' });
-  const out = path.join(root, 'orchestrator', 'roadmap.html');
+  const out = path.join(root, 'lists', 'roadmap.html');
   return { ...result, html: fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : '' };
 }
 
