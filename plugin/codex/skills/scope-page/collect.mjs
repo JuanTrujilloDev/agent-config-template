@@ -12,16 +12,16 @@ const FILE_KINDS = [
 const SHOT = /^(.+?)-(\d+)-(\d+)(?:-(.+))?\.(jpe?g|png|webp)$/i;
 const SHOT_WARN_BYTES = 300 * 1024;
 const MIGRATION = /(^|\/)migrations\/(\d{4}_\w+)\.py$/;
-const OPERATION = /migrations\.(CreateModel|AddField|AlterField|RemoveField|AddConstraint|RunPython)\(/g;
+const actionMethod = line => line.match(/methods\s*=\s*\[\s*["'](\w+)/)?.[1] ?? 'get';
 const ROUTES = [
-  { re: /\b(?:re_)?path\(\s*r?["']([^"']*)["']/, method: () => 'GET', path: 1 },
-  { re: /@action\(.*url_path\s*=\s*["']([^"']+)["']/, method: line => (line.match(/methods\s*=\s*\[\s*["'](\w+)/)?.[1] ?? 'get').toUpperCase(), path: 1 },
-  { re: /\b(?:app|router)\.(get|post|put|patch|delete)\(\s*["'`]([^"'`]+)/, method: (line, m) => m[1].toUpperCase(), path: 2 },
+  { re: /\b(?:re_)?path\(\s*r?["']([^"']*)["']/, method: () => 'GET', path: m => m[1] },
+  { re: /@action\(.*url_path\s*=\s*["']([^"']+)["']/, method: (m, line) => actionMethod(line).toUpperCase(), path: m => m[1] },
+  { re: /\b(?:app|router)\.(get|post|put|patch|delete)\(\s*["'`]([^"'`]+)/, method: m => m[1].toUpperCase(), path: m => m[2] },
 ];
 const JSON_REPORTS = [
-  [data => 'numPassedTests' in data, data => ({ passed: data.numPassedTests, failed: data.numFailedTests, skipped: data.numPendingTests + (data.numTodoTests ?? 0) })],
-  [data => Array.isArray(data.findings), data => ({ passed: data.passed, findings: data.findings.length })],
-  [data => data.stats && 'expected' in data.stats, data => ({ passed: data.stats.expected + (data.stats.flaky ?? 0), failed: data.stats.unexpected, skipped: data.stats.skipped })],
+  { matches: data => 'numPassedTests' in data, counts: data => ({ passed: data.numPassedTests, failed: data.numFailedTests, skipped: data.numPendingTests + (data.numTodoTests ?? 0) }) },
+  { matches: data => Array.isArray(data.findings), counts: data => ({ passed: data.passed, findings: data.findings.length }) },
+  { matches: data => 'expected' in (data.stats ?? {}), counts: data => ({ passed: data.stats.expected + (data.stats.flaky ?? 0), failed: data.stats.unexpected, skipped: data.stats.skipped }) },
 ];
 
 function fail(message) {
@@ -153,9 +153,8 @@ function linesByRow(range, placement) {
   const map = mapRows();
   const rows = new Map();
   files.map(f => [rowOf(f.path, placement, map), f]).forEach(([row, f]) => rows.set(row, [...(rows.get(row) ?? []), f]));
-  const kindOf = file => FILE_KINDS.find(([, re]) => re.test(file))?.[0] ?? 'code';
   const total = (list, key) => list.reduce((n, f) => n + f[key], 0);
-  const addedBy = kind => total(files.filter(f => kindOf(f.path) === kind), 'add');
+  const addedBy = kind => total(files.filter(f => fileKind(f.path) === kind), 'add');
   return {
     code: addedBy('code'), test: addedBy('test'), docs: addedBy('docs'), del: total(files, 'del'),
     rows: [...rows].map(([row, list]) => ({ row, add: total(list, 'add'), del: total(list, 'del'), files: list })),
@@ -164,6 +163,10 @@ function linesByRow(range, placement) {
 
 function quotedArg(body, key) {
   return body.match(new RegExp(`\\b${key}\\s*=\\s*["']([^"']+)["']`))?.[1];
+}
+
+function fileKind(file) {
+  return FILE_KINDS.find(([, re]) => re.test(file))?.[0] ?? 'code';
 }
 
 function column(name, type, args, state) {
@@ -183,14 +186,15 @@ function tableIn(db, name, state) {
 function createModel(db, body) {
   const table = tableIn(db, quotedArg(body, 'name'), 'new');
   const fields = body.split(/\b(?:options|bases|managers)\s*=/)[0];
+  const found = [...fields.matchAll(/\(\s*["'](\w+)["']\s*,\s*(?:[\w.]+\.)?(\w+)\(/g)];
   table.state = 'new';
-  [...fields.matchAll(/\(\s*["'](\w+)["']\s*,\s*(?:[\w.]+\.)?(\w+)\(([^)]*)\)/g)]
-    .forEach(m => table.columns.push(column(m[1], m[2], m[3], 'new')));
+  found.forEach((m, i) => table.columns.push(column(m[1], m[2], fields.slice(m.index, found[i + 1]?.index), 'new')));
 }
 
 function changeColumn(db, body, state) {
-  const field = body.match(/\bfield\s*=\s*(?:[\w.]+\.)?(\w+)\(([^)]*)\)/);
-  tableIn(db, quotedArg(body, 'model_name'), 'changed').columns.push(column(quotedArg(body, 'name'), field?.[1], field?.[2] ?? '', state));
+  const field = body.match(/\bfield\s*=\s*(?:[\w.]+\.)?(\w+)\(/);
+  const table = tableIn(db, quotedArg(body, 'model_name'), 'changed');
+  table.columns.push(column(quotedArg(body, 'name'), field?.[1], field ? body.slice(field.index) : '', state));
 }
 
 const OPERATIONS = {
@@ -201,6 +205,8 @@ const OPERATIONS = {
   AddConstraint: (db, body) => tableIn(db, quotedArg(body, 'model_name'), 'changed').constraints.push(quotedArg(body, 'name')),
   RunPython: () => null,
 };
+
+const OPERATION = new RegExp(`migrations\\.(${Object.keys(OPERATIONS).join('|')})\\(`, 'g');
 
 function readMigration(db, file, source) {
   const ops = [...source.matchAll(OPERATION)];
@@ -223,51 +229,70 @@ function addedLines(range) {
 }
 
 function endpointOf({ file, text }) {
-  const found = ROUTES.map(route => [route, text.match(route.re)]).find(([, m]) => m);
-  return found && { method: found[0].method(text, found[1]), path: found[1][found[0].path], file };
+  const route = ROUTES.find(candidate => candidate.re.test(text));
+  const m = route && text.match(route.re);
+  return route && { method: route.method(m, text), path: route.path(m), file };
 }
 
 function endpointsFrom(range) {
-  return addedLines(range).map(endpointOf).filter(Boolean);
+  return addedLines(range).filter(line => fileKind(line.file) === 'code').map(endpointOf).filter(Boolean);
 }
 
 function readJsonReport(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    return readJson(file);
   } catch (error) {
     warn(`${file}: cannot parse (${error.message})`);
     return null;
   }
 }
 
+function junitSuites(xml) {
+  const tags = name => [...xml.matchAll(new RegExp(`<${name}\\b([^>]*)>`, 'g'))].map(m => m[1]);
+  const suites = tags('testsuite');
+  return suites.length ? suites : tags('testsuites');
+}
+
 function junitCounts(file) {
-  const suites = [...fs.readFileSync(file, 'utf8').matchAll(/<testsuite\b([^>]*)>/g)].map(m => m[1]);
-  if (!suites.length) warn(`${file}: cannot parse (no <testsuite>)`);
+  const suites = junitSuites(fs.readFileSync(file, 'utf8'));
+  if (!suites.length) {
+    warn(`${file}: cannot parse (no <testsuite>)`);
+    return null;
+  }
   const sum = key => suites.reduce((n, attrs) => n + Number(attrs.match(new RegExp(`\\b${key}="(\\d+)"`))?.[1] ?? 0), 0);
   const failed = sum('failures') + sum('errors');
-  return suites.length ? { passed: sum('tests') - failed - sum('skipped'), failed, skipped: sum('skipped') } : null;
+  return { passed: sum('tests') - failed - sum('skipped'), failed, skipped: sum('skipped') };
 }
 
 function jsonCounts(file) {
   const data = readJsonReport(file);
-  const reader = data && JSON_REPORTS.find(([matches]) => matches(data));
-  if (data && !reader) warn(`${file}: cannot parse (unknown report format)`);
-  return reader ? reader[1](data) : null;
+  if (!data) return null;
+  const reader = JSON_REPORTS.find(report => report.matches(data));
+  if (!reader) {
+    warn(`${file}: cannot parse (unknown report format)`);
+    return null;
+  }
+  return reader.counts(data);
+}
+
+function countsOf(file) {
+  return file.endsWith('.xml') ? junitCounts(file) : jsonCounts(file);
 }
 
 function testsFromReports(dir) {
   const reports = path.join(dir, 'reports');
   const files = fs.existsSync(reports) ? fs.readdirSync(reports).filter(f => /\.(xml|json)$/.test(f)).sort() : [];
-  const counted = files.map(f => [path.basename(f, path.extname(f)), (f.endsWith('.xml') ? junitCounts : jsonCounts)(path.join(reports, f))]);
+  const counted = files.map(f => [path.basename(f, path.extname(f)), countsOf(path.join(reports, f))]);
   return Object.fromEntries(counted.filter(([, counts]) => counts));
 }
 
 function shotOf(dir, file) {
   const m = file.match(SHOT);
-  const bytes = m ? fs.statSync(path.join(dir, file)).size : 0;
-  if (bytes > SHOT_WARN_BYTES) warn(`${file} is ${Math.round(bytes / 1024)} KB, over 300 KB`);
-  const shot = m && { file, flow: m[1], step: Number(m[2]), width: Number(m[3]) };
-  return m?.[4] ? { ...shot, caption: m[4].replace(/-/g, ' ') } : shot;
+  if (!m) return null;
+  const bytes = fs.statSync(path.join(dir, file)).size;
+  if (bytes > SHOT_WARN_BYTES) warn(`${file} is ${Math.round(bytes / 1024)} KB, over ${SHOT_WARN_BYTES / 1024} KB`);
+  const shot = { file, flow: m[1], step: Number(m[2]), width: Number(m[3]) };
+  return m[4] ? { ...shot, caption: m[4].replace(/-/g, ' ') } : shot;
 }
 
 function shotsFrom(dir) {
@@ -282,21 +307,21 @@ const definedOnly = obj => Object.fromEntries(Object.entries(obj).filter(([, v])
 
 function evidenceOf(folder, n, range, head, files) {
   const dir = path.join(folder, '_build', 'evidence', String(n));
-  const notes = readJson(path.join(dir, 'notes.json')) || {};
+  const notes = readJsonReport(path.join(dir, 'notes.json')) ?? {};
   const shots = shotsFrom(dir);
   return {
     db: dbFromMigrations(head, files),
     endpoints: listOrNone(endpointsFrom(range)),
     tests: objectOrNone({ ...testsFromReports(dir), suite_note: notes.suite_note }),
     fe: objectOrNone({ shots: listOrNone(shots), visual: notes.visual }),
-    ...definedOnly({ review: notes.review, access: notes.access, reviews: readJson(path.join(dir, 'review.json')) ?? undefined }),
+    ...definedOnly({ review: notes.review, access: notes.access, reviews: readJsonReport(path.join(dir, 'review.json')) ?? undefined }),
     shotBytes: shots.reduce((total, shot) => total + fs.statSync(path.join(dir, shot.file)).size, 0),
   };
 }
 
 function summary(n, progress, shotBytes) {
   const files = progress.lines.rows.reduce((total, row) => total + row.files.length, 0);
-  const passed = Object.values(progress.tests || {}).filter(r => Number.isInteger(r?.passed)).map(r => r.passed);
+  const passed = Object.values(progress.tests ?? {}).filter(r => Number.isInteger(r?.passed)).map(r => r.passed);
   const shots = progress.fe?.shots?.length ?? 0;
   return [`slice ${n}`, progress.status, `${files} files`, `+${progress.lines.code} −${progress.lines.del} code`,
     passed.length ? `${passed.join('+')} passed` : 'no test reports', `${shots} shots`, `${(shotBytes / 1e6).toFixed(1)} MB of shots`].join(' · ');
