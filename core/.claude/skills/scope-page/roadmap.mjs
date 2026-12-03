@@ -18,9 +18,10 @@ function readJson(file) {
 }
 
 async function readEpic(entry, base) {
-  const design = path.resolve(base, entry.design || '');
+  if (!entry.design) fail(`roadmap.mjs: ${entry.id}: no "design" folder in the roadmap list`);
+  const design = path.resolve(base, entry.design);
   const content = path.join(design, '_build', 'content.mjs');
-  if (!entry.design || !fs.existsSync(content)) fail(`roadmap.mjs: ${entry.id}: no _build/content.mjs in ${design}`);
+  if (!fs.existsSync(content)) fail(`roadmap.mjs: ${entry.id}: no _build/content.mjs in ${design}`);
   const C = await import(pathToFileURL(content).href);
   const plan = C.plan || null;
   const progressFile = sl => path.join(design, '_build', 'progress', `${sl.id}.json`);
@@ -63,7 +64,7 @@ function column(epic, outDir) {
 const CSS = `*{box-sizing:border-box}body{margin:0;background:var(--surface-subtle);color:var(--text-body);font:16px/1.55 var(--font-sans)}
 header{padding:28px 5vw;border-bottom:1px solid var(--border);background:var(--surface-tint)}h1{margin:0;color:var(--text-heading);font-size:clamp(26px,4vw,40px)}
 main{padding:24px 5vw 48px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;align-items:start}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);padding:22px;box-shadow:var(--shadow-sm);min-width:0}
+.card{overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);padding:22px;box-shadow:var(--shadow-sm);min-width:0}
 h2{margin:0;color:var(--text-heading)}.big{font-size:26px;font-weight:800;color:var(--text-heading);margin:8px 0 0}.muted{color:var(--text-muted)}a{color:var(--action)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.sst{font-size:12px;font-weight:700;border-radius:var(--radius-pill);padding:2px 9px;background:var(--surface-subtle);color:var(--text-muted)}
 .sst.done{background:var(--success-surface);color:var(--success-text)}.sst.review,.sst.tests{background:var(--warning-surface);color:var(--warning-text)}.sst.progress{background:var(--info-surface);color:var(--action)}
