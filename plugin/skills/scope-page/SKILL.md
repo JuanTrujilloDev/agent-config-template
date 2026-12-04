@@ -17,7 +17,10 @@ Every scoping, plan or design task delivers two things before any epic or code e
   design.md                the approved design (architect)
   _build/content.mjs       stories, screens, build, plan, questions (data only)
   _build/captures/*.png    real captures with invented sample data
-  _build/progress/*.json   one per slice, written by that slice's thread
+  _build/progress/<n>.json one per slice, written by collect.mjs in that slice's thread
+  _build/progress/runs.json  optional, thread times from whoever runs the slice threads
+  _build/evidence/<n>/     reports/, shots, notes.json, review.json for slice n
+  qa-results.md            optional, the epic's manual walk (the close-out reads it)
   _build/round<N>/         earlier rounds, copied before each rebuild
   scope/                   the built page, plan-checklist.md, report.md, verification
 ```
@@ -27,7 +30,9 @@ Every scoping, plan or design task delivers two things before any epic or code e
 1. **Flows.** The scope holds the user flows only: each story is a step-by-step walk, one screen per step, the last step showing the outcome. No slices yet.
 2. The user approves the scope. Then `architect` designs it and the user approves the design.
 3. **Plan.** Only now add `plan` to `content.mjs`: the design's slices, each naming the flow steps it builds. The page then shows "Built by" chips on each step, a flow → slices diagram per story and a Plan checklist with every slice `todo`. Then `/epic`.
-4. **Progress.** Each slice's thread writes its own `_build/progress/<slice>.json` and rebuilds the page (`implement`). One writer per file, so parallel slice threads never collide; the user only reads the checklist.
+4. **Progress.** Each slice's thread runs `collect.mjs` at its checkpoints (`tests-first`, `implement`, `/pr`) and rebuilds the page. One writer per file: only that slice's thread collects into it, and `/slice`'s `--refresh-merged` only sets `done` on a slice that has merged, whose thread is over; so parallel slice threads never collide; the user only reads Build progress, the page's first tab once a plan exists.
+
+Work outside a code repository (`Delivery: guide` in `design.md`) has no slices: after approval, `content.mjs` gets `guide: { steps: [{ id, title, where }] }` instead of `plan`, the step's thread writes `_build/progress/<step id>.json` (`status`, `updated`, optional `check`), and Build progress shows the steps as a numbered checklist. `collect.mjs` does not run there.
 
 ## Screens
 
@@ -48,25 +53,37 @@ Start from [example/content.mjs](example/content.mjs). Exports:
 | `decisions`, `assumptions`, `questions` | the Questions tab; every open question has `who`, `why` and a default `def` |
 | `css` | optional classes for this scope only, on the design tokens |
 
-A progress file (`_build/progress/<slice>.json`):
+A progress file, `_build/progress/<n>.json`, version 2. `collect.mjs` writes every field except the `notes.json` ones; a version 1 file (status, MR, `review`, `dod`) still builds and renders as a checklist.
 
-```json
-{ "slice": "2", "layer": "be", "status": "review", "branch": "feature/EX-1-export-be", "mr": "!12", "head": "9f31c0a",
-  "review": [{ "file": "app/exports/views/fund_export_views.py", "lines": "1-40", "why": "the endpoint and its permission" }],
-  "dod": "format, lint, changed lines, slice tests 6 passed, suite green", "updated": "2026-11-20T11:05:00-05:00" }
-```
+| Field | From |
+| --- | --- |
+| `slice`, `layer`, `status`, `branch`, `base`, `head`, `updated` | the slice file's `- Branch:` line and git; `status` from `--status` (`todo`, `tests approved`, `in progress`, `review`, `done`) |
+| `mr`, `mr_url` | `--mr <n>` and the `origin` remote |
+| `stories`, `includes`, `done_when` | `Stories covered`, `## Expected behaviour`, `## Tests` |
+| `commits`, `phases` | `git log <base>..<branch>`; phase kinds `tests` (`add slice <n> tests`), `approved` (`docs(<ID>): approve slice <n> tests`), `built` (`feat… (<ID> slice <n>)`), then `fix` |
+| `lines` | `git diff --numstat` grouped by the Placement table's Map row, then the architecture map's globs, else `Other` |
+| `db`, `endpoints` | Django migrations the diff adds; added `path(`, `@action(url_path=…)`, `router.<verb>(` and `app.<verb>(` lines in code files |
+| `tests` | `_build/evidence/<n>/reports/`: JUnit XML, Vitest or Jest JSON, Playwright JSON, `verify.json`, one entry per file name |
+| `fe.shots` | `_build/evidence/<n>/<flow>-<step>-<width>[-<caption>].jpg`; `<flow>` is a story id and `<step>` one of its steps |
+| `review`, `access`, `fe.visual`, `tests.suite_note` | copied from `_build/evidence/<n>/notes.json` (`review`, `access`, `visual`, `suite_note`), written by the model |
+| `reviews` | copied from `_build/evidence/<n>/review.json` (`code-review` appends a round per axis) |
 
-`status` is one of `todo`, `tests approved`, `in progress`, `review`, `done`. `review` lists the files the user should read, from the slice's Placement rows, approved tests last.
+`_build/progress/runs.json` (`[{ slice, thread, start, end, kind }]`, written by whoever runs the slice threads) draws the timeline when present; otherwise the timeline uses the commit phases. The close-out appears when `qa-results.md` sits in the design folder: its first table with a Result column is counted.
 
 ## Build and verify
 
 ```bash
+node .claude/skills/scope-page/collect.mjs "<design folder>" <ID> <n> [--status <s>] [--mr <n>]   # merges git and evidence into progress/<n>.json
+node .claude/skills/scope-page/collect.mjs "<design folder>" --refresh-merged                    # merged slices become done
 node .claude/skills/scope-page/build.mjs "<design folder>/_build/content.mjs"   # writes <design folder>/scope/
 node .claude/skills/scope-page/verify.mjs "<design folder>/scope"               # needs Playwright
-node --test .claude/skills/scope-page/build.test.mjs                           # the builder's own tests
+node --test .claude/skills/scope-page/*.test.mjs                              # the scripts' own tests
+node .claude/skills/scope-page/roadmap.mjs "<roadmap.json>"                    # roadmap.html beside it
 ```
 
-`build.mjs` stops with a message naming the broken entry: a missing screen, image, crop, status, related story, question or diagram; a plan slice naming a missing flow or step; a progress file for an unknown slice or status. It writes `index.html`, `source-mapping.json` and, with a plan, `plan-checklist.md`. `verify.mjs` walks every story and step at 1440 px and 390 px (images decode, captions, outcomes, the checklist lists every slice, no console errors, no horizontal overflow) and saves a screenshot per tab and width. Look at the screenshots too. Then write `scope/report.md` by hand: what the page holds, where each screen came from, the verification result and its gaps, how to rebuild.
+`collect.mjs` runs from the repository root and stops, writing nothing, when the slice file, its `- Branch:` line, the branch or the Placement table is missing; it warns on a shot over 300 KB or a report it cannot parse. `roadmap.json` is `{ title, epics: [{ id, title, plane, design }] }`, written by whoever decides which epics are running; each column shows slices done, the estimate, a chip per slice, the latest fe shot and a link to that epic's `scope/index.html`, and a folder with no plan reads "flows only".
+
+`build.mjs` stops with a message naming the broken entry: a missing screen, image, crop, status, related story, question or diagram; a plan slice naming a missing flow or step; a progress file for an unknown slice or status, or a version 2 field of the wrong type, phase kind or flow step (named as `progress/<n>.json: <field>`). It embeds the shots and fails when `index.html` would pass 12 MB, listing the five largest images. It writes `index.html`, `source-mapping.json` and, with a plan, `plan-checklist.md`. `verify.mjs` walks every story and step at 1440 px and 390 px (images decode, captions, outcomes, the checklist lists every slice, no console errors, no horizontal overflow) and saves a screenshot per tab and width. Look at the screenshots too. Then write `scope/report.md` by hand: what the page holds, where each screen came from, the verification result and its gaps, how to rebuild.
 
 ## Review rounds
 

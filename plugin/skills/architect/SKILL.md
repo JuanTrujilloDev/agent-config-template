@@ -44,4 +44,6 @@ Every claim in `design.md` is checked by something that runs: a file or function
 
 Reply in the thread: the path to `design.md`; slices per flow; each disagreement with the pick taken; the interrogation counts; any provider that did not run; the open questions, each with a default. End with: "Once you approve, I define the plan: slices per flow and the checklist (`scope-page`), then `/epic`." Stop for the user's yes.
 
+`design.md` states the delivery on its own line: `Delivery: epic` when the work lands in a code repository, `Delivery: guide` when it lands outside one (configuration, bot settings, a machine's setup). A Request that names no repository is a guide. The user's approval of the design covers it. A guide skips `/epic`: `<design folder>/guide.md` holds numbered steps, each with the change, where it goes, how to check it worked and how to undo it, and `scope-page` shows them as a checklist.
+
 Record the user's answers as a dated `## Round N decisions (<who>, <date>)` block at the top of `design.md`, in their words. Never write an approval the user did not give.

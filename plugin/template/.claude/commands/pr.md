@@ -22,3 +22,4 @@ Open a pull request for the current branch.
    git push -u origin <branch-name>
    gh pr create --title "<title>" --body "<body>" --base <base>
    ```
+8. When the slice's epic cites a design, record the PR on its card: `node .claude/skills/scope-page/collect.mjs <design folder> <ID> <n> --mr <PR or MR number>`, then `node .claude/skills/scope-page/build.mjs <design folder>/_build/content.mjs`.

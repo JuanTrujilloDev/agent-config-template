@@ -66,4 +66,8 @@ Present `## Standards` and `## Spec` verbatim or lightly cleaned, with the appro
 
 ## 6. One fix round
 
-Fix every Blocker once, rerun the Definition of Done, and report what changed. Do not run a second review loop; remaining judgement calls go in the PR description. Then `/pr`.
+Fix every Blocker once, rerun the Definition of Done, and report what changed. Do not run a second review loop; remaining judgement calls go in the PR description.
+
+## 7. Record the round
+
+When the epic's Request cites a design, append one entry per axis to `<design folder>/_build/evidence/<n>/review.json`, a JSON array (create it when missing): `{"round": <k>, "by": "code-review", "axis": "Standards" | "Spec", "blockers": <count>, "fixed": <count fixed in step 6>, "note": "<the worst issue, one line>"}`. `collect.mjs` copies the array to the slice's card as `reviews`. Then `/pr`.
