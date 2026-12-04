@@ -3,6 +3,7 @@
 - Scope: `<scope markdown>`, approved <date>
 - Author: <provider and model> (each per-model design) or "consolidated from designs/*.md" (`design.md`)
 - Code read at: <branch> <sha>
+- Delivery: epic | guide
 
 ## Interrogation
 Consolidated design only (architect step 3): checked, failed and fixed, could not check, dropped.
