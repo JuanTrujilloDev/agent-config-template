@@ -62,7 +62,7 @@ of the card.
 `tests-first` writes the stories' tests and the Complexity tests, red. After your yes it writes
 the slice's progress file (`tests approved`). `implement` goes to green, runs a deslop pass
 (principles, Deslop), and `tools/verify_changed.py` checks the added lines: no new comment, no try
-the slice does not list, no nested if, depth ≤2, the architecture map. `code-review` fails any
+the slice does not list, no nested if, depth ≤1, the architecture map. `code-review` fails any
 changed file outside Placement. `implement` writes progress `review` with the files to read; the
 checklist shows them ([progress/2.json](../epics/EXAMPLE/design/_build/progress/2.json)). You read
 those files, not the whole diff, and the box ticks itself when the slice is done.

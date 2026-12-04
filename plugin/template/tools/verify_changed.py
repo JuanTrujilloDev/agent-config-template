@@ -7,8 +7,9 @@ Usage:
   python3 tools/verify_changed.py --hook          # Claude Code Stop hook (exit 2 asks for a fix)
   python3 tools/verify_changed.py src/a.py        # only these files
   python3 tools/verify_changed.py --slice docs/epics/X/slices/2.md   # on a detached HEAD (CI)
+  python3 tools/verify_changed.py --json out.json  # also write {passed, files, findings} for collect.mjs
 
-Python files get an AST pass (nested if, nested ternary, block depth over 2, new try not listed
+Python files get an AST pass (nested if, nested ternary, block depth over 1, new try not listed
 under `## Last-resort error handling` in the current slice file, new comments outside the keep
 list, a module breaking its `.claude/rules/architecture-map.md` row) plus ruff's deslop rules when
 ruff is installed. JavaScript and TypeScript files get ESLint's deslop rules when ESLint is
@@ -32,7 +33,7 @@ from pathlib import Path
 SOURCE_DIRS = ["{{src_dir}}"{{#has_frontend}}, "{{frontend_dir}}"{{/has_frontend}}]
 PY_SUFFIXES = {".py"}
 JS_SUFFIXES = {".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"}
-MAX_DEPTH = 2
+MAX_DEPTH = 1
 MAX_COMPLEXITY = 8
 RUFF_RULES = "ERA001,BLE001,S110,S112,TRY203,C901,PLR0911,PLR0912,SIM102,RET505"
 ESLINT_RULES = [
@@ -311,6 +312,7 @@ def main() -> int:
     parser.add_argument("--hook", action="store_true")
     parser.add_argument("--base")
     parser.add_argument("--slice", type=Path)
+    parser.add_argument("--json", type=Path)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
@@ -321,6 +323,10 @@ def main() -> int:
     repo = Path(top.stdout.strip()).resolve()
     payload = json.loads(sys.stdin.read() or "{}") if args.hook else {}
     count, errors, notes = verify(repo, [Path.cwd() / p for p in args.paths], args.base, args.slice)
+    if args.json:
+        report = {"passed": not errors, "files": count, "findings": errors}
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     for note in notes:
         print(f"[verify-changed] note: {note}", file=sys.stderr)
     if not errors:

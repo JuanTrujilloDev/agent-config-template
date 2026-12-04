@@ -13,6 +13,18 @@
 
 It turns a ticket or an ask into one approved epic of one-case stories, then ships it one layered slice at a time: tests first and locked, code to green, two-axis review, one small PR. Epics and slices live on disk (or on your tracker), so the workflow survives restarts across web, backend, mobile, Unity, desktop, CLI, and data projects.
 
+## v0.14.0 — slice evidence on the scope page
+
+- **`collect.mjs` writes each slice's progress file.** It reads the slice file and git: stories, expected behaviour and tests, phases dated from the commit subjects, lines changed per Placement row, a db slice's tables from its migrations, endpoints, test counts from the JUnit or JSON reports in `_build/evidence/<n>/reports/`, screenshots and review rounds. `--status` and `--mr` record the gate and the PR; `--refresh-merged` marks merged slices done. `tests-first`, `implement`, `code-review`, `slice` and `/pr` call it, so the card costs no model tokens.
+- **Build progress opens the scope page.** A header with slices done, a timeline, one card per slice with its evidence by layer, the close-out from `qa-results.md`, and a numbered checklist for a design whose `Delivery:` is `guide`. Questions get an answer box that copies your decisions as markdown. The page stops at 12 MB and names the largest images.
+- **`roadmap.mjs`** builds one page across the epics a `roadmap.json` lists. `tools/verify_changed.py --json <file>` writes its result for the slice card.
+
+## v0.13.2 — depth 1 and reuse
+
+- **Block depth 1.** `tools/verify_changed.py` now fails a block inside a block on added lines (it was depth 2): a loop body or a branch that needs a block of its own becomes a named function. The principles say so, and `implement` extracts during its deslop pass.
+- **Reuse before you extract.** Before writing a helper, search for an existing one with `code-query`; a helper another app can use goes in the shared module the architecture map names. `code-review` reports a duplicate helper as a Standards blocker.
+- **Scope page.** Each capture is decoded once and the frame height stays stable while you step through a flow.
+
 ## v0.13.1 — orchestrator-init and architect model pick
 
 - **`orchestrator-init` follows the v0.13 flow.** The skeleton's `AGENTS.md` runs flows, design, plan, `/epic` and slices for repos whose lock lists `architect` (the earlier cycle stays for the others), with one epic thread across the three rounds, an owner gate, and scope pages. `launch-standing-orders.md` gains the Slice gates, Epic orders and High-level orders blocks; state files take an optional `design_folder` and `stage`; the progress check reads each epic's Plan checklist and progress files.
@@ -26,17 +38,6 @@ It turns a ticket or an ask into one approved epic of one-case stories, then shi
 - **Per-language skills.** `lang-python`, `lang-javascript`, `lang-typescript`, `lang-css`, loaded by file path.
 - Worked example: [docs/guides/plan-design-build.md](docs/guides/plan-design-build.md) and `docs/epics/EXAMPLE/design/`.
 
-## v0.12.1 — bootstrap follow-ups
-
-- `bootstrap.sh --orchestrator <dir> --tracker <name> --approver <name>` (opt-in) also scaffolds an `orchestrator-init` folder after the apply; it needs `uv`, checked before the clone only when the option is given.
-- `bootstrap.sh` no longer prints `setup.sh`'s "Regenerate the STALE-MANAGED files" command, which pointed at its deleted temp clone; the apply refreshes those files itself. A direct `setup.sh` run still prints it.
-
-## v0.12.0 — one-command install
-
-- `bootstrap.sh` installs the template into any git repo with one command (see [Install](#install)): it clones the pinned tag, previews, and writes only after you answer `y`. Re-running it with a newer tag updates the files you never edited. `setup.sh --merge --legacy` brings a repo rendered before `agent-config.lock.json` under the lock, and `setup.sh --abort` no longer writes anything on a fresh target.
-- `orchestrator-init`: `bin/state.py` accepts the `tests` run kind, validates `tracker.state` and reads `plane.<x>` as `tracker.<x>`; `validate-packaging.py` fails if those drift. The skeleton gains `plans/launch-standing-orders.md` and the fresh-thread, owner-round and epic → story → slice rules.
-- `slice` gains an opt-in cold review (`/slice <ID> <n> cold-review`): two fresh reviewers, Comprehension and Readiness, read the epic, the slice draft and the repo with no thread context, one round, before you approve the slice. Prompts adapted from google/elephant-goldfish-model (Apache-2.0).
-
 ## v0.11.0 — breaking
 
 - `/spec` and `/feature` are gone: `/epic` → `/slice` → `tests-first` → `implement` → `code-review` → `/pr`, all in your thread.
@@ -45,18 +46,18 @@ It turns a ticket or an ask into one approved epic of one-case stories, then shi
 - The always-loaded text drops from about 9.5k to about 3k tokens: one ≤80-line principles file, everything else is a skill loaded on demand.
 - `update-config` upgrades a rendered project and migrates old `docs/specs/` folders to `docs/epics/`.
 
-Upgrade path: `0.10.0 → 0.13.1` via `update-config`; see the [upgrade guide](docs/upgrade-guide.md).
+Upgrade path: `0.10.0 → 0.14.0` via `update-config`; see the [upgrade guide](docs/upgrade-guide.md).
 
 ## Install
 
 At the root of any git repository:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/JuanTrujilloDev/agent-config-template/v0.13.1/bootstrap.sh | sh -s -- --host claude
+curl -fsSL https://raw.githubusercontent.com/JuanTrujilloDev/agent-config-template/v0.14.0/bootstrap.sh | sh -s -- --host claude
 ```
 
 <!-- RELEASE STEP (every release, before tagging): set the tag in the command and the line below, set DEFAULT_REF in bootstrap.sh to the same tag, then set the sha256 to `shasum -a 256 bootstrap.sh`. -->
-`bootstrap.sh` at `v0.13.1`: sha256 `e738cc2d97e464b53fd3906f3233857a9cbb1c315f0806a5bb7bfe36ba0274c2`. It clones the
+`bootstrap.sh` at `v0.14.0`: sha256 `17e58f900242b88fd9fed3b6970066bd365c70c8b7620d562701e87b93e276e2`. It clones the
 template at that tag, prints the plan, and writes only after you answer `y`.
 `--host cursor` or `--host codex` for the other hosts.
 
