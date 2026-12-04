@@ -18,6 +18,7 @@ One slice = one layer of one capability group, one branch, one PR. Input: `docs/
 
 ## 1. Pick the slice
 
+- First, when the epic's Request cites a design, run `node .claude/skills/scope-page/collect.mjs <design folder> --refresh-merged`, so slices merged since the last run show `done` (run `git fetch` before it when the merges happened on the remote).
 - With `n`: that Technical task row.
 - Without: the first row whose slice file is missing or not `Status: done`, in `db → be → fe` order within its capability group. One slice in progress per group; different groups may run in parallel threads.
 - If the row covers more than 5 stories, or would clearly exceed the PR cap in `.claude/rules/principles.md` (Micro-PR Discipline), propose a split before briefing.
