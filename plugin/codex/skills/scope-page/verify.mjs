@@ -65,7 +65,8 @@ for (const vp of VIEWPORTS) {
   const planned = await page.evaluate(() => (D.plan ? D.plan.slices.length : 0));
   if (planned) {
     await page.click('#tab-progress');
-    ok(await page.$$eval('#plancheck li.slice', li => li.length) === planned, `${vp.name}: Plan checklist does not list every slice`);
+    ok(await page.$$eval('#plancheck li.slice', li => li.length) === planned, `${vp.name}: Build progress does not list every slice`);
+    ok(await page.$$eval('#progress img', imgs => imgs.every(img => img.complete && img.naturalWidth > 0)), `${vp.name}: a capture on Build progress does not decode`);
     await page.click('#tab-build');
     ok(await page.$$eval('#planflows .bar', b => b.length) >= planned, `${vp.name}: flow → slices diagram misses a slice`);
     await page.click('#tab-stories');
