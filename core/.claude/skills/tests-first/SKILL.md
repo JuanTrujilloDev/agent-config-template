@@ -36,7 +36,7 @@ The stories were already cut to one case each and the seams agreed, so the usual
 2. One test per TS line the slice covers, named `test_S<n>_<case>` exactly as in the slice's `## Tests` list. Given = fixtures, When = one call through the seam, Then = assertions on the TS literals.
 3. Use the project's existing fixtures and factories; add a fixture only when none fits.
    When the epic's approved design has a `## Complexity` row for a piece this slice builds, its "Checked by" column is a test too: name it `test_S<n>_<case>` for the story the piece serves (`test_S1_totals_query_count_constant`), list it under `## Tests` as `→ Complexity`, and measure at two sizes (query count with the framework's query capture, a streamed response, a time ratio) so the claim stays true after the design.
-4. Run only these test files. Every test must fail for the right reason: the behavior is missing (404, assertion on the expected value, missing symbol), not a typo, an import error in the test itself or a broken fixture. Fix any test that fails for the wrong reason and rerun.
+4. Run only these test files; when the epic's Request cites a design, write their reports to `<design folder>/_build/evidence/<n>/reports/red-<name>.xml` or `.json` (pytest `--junitxml=<file>`, Vitest `--reporter=json --outputFile=<file>`, Jest `--json --outputFile=<file>`). Every test must fail for the right reason: the behavior is missing (404, assertion on the expected value, missing symbol), not a typo, an import error in the test itself or a broken fixture. Fix any test that fails for the wrong reason and rerun.
 5. Commit the tests on the slice branch: `test(<scope>): add slice <n> tests for <ID>`.
 
 ## Gate
@@ -54,6 +54,6 @@ Commit: `<sha>`
 - `tests/sso/conftest.py`
 ```
 
-Commit that edit. When the epic's Request cites a design, write `<design folder>/_build/progress/<n>.json` with status `tests approved` and rebuild the page (`scope-page` skill). From now on the `agent-enforcement` hook blocks edits to these paths on this branch, and `code-review` fails when `git diff <sha> -- <paths>` is not empty. The section is append-only: never edit or delete its lines or the `- Branch:` line (`code-review` fails on it). If a test turns out wrong later, stop and ask; the user unlocks with `AGENT_CONFIG_UNLOCK_TESTS=1` and approves the changed test again (append a new `Commit:` line).
+Commit that edit as `docs(<ID>): approve slice <n> tests`: the collector dates the approval from that subject. When the epic's Request cites a design, set status `tests approved` with `node .claude/skills/scope-page/collect.mjs <design folder> <ID> <n> --status "tests approved"` and rebuild the page (`scope-page` skill). From now on the `agent-enforcement` hook blocks edits to these paths on this branch, and `code-review` fails when `git diff <sha> -- <paths>` is not empty. The section is append-only: never edit or delete its lines or the `- Branch:` line (`code-review` fails on it). If a test turns out wrong later, stop and ask; the user unlocks with `AGENT_CONFIG_UNLOCK_TESTS=1` and approves the changed test again (append a new `Commit:` line).
 
 Next: `implement`.
