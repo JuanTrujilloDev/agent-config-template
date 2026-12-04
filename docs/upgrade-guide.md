@@ -2,6 +2,14 @@
 
 How to pull updates from the template into a project that's already configured.
 
+## Upgrading from v0.13.2 to v0.14.0
+
+No breaking change; re-run `update-config`, or the one-command install with `--ref v0.14.0`.
+
+- **What changed.** The scope-page skill gains `collect.mjs` and `roadmap.mjs`; the scope page opens on Build progress when the design has a plan or a guide. Progress files move to version 2; version 1 files and flows-only pages render as before. `tests-first`, `implement`, `code-review`, `slice` and `/pr` call the collector, and `tools/verify_changed.py` takes `--json <file>`.
+- **Who needs to act.** Projects that build scope pages. `collect.mjs` needs Node 20.17 or later. `--refresh-merged` counts a slice done when its head is on the default branch or on the branch the epic stacks on.
+- **Command.** `update-config`.
+
 ## Upgrading from v0.13.1 to v0.13.2
 
 No breaking change; re-run `update-config`, or the one-command install with `--ref v0.13.2`.
@@ -139,7 +147,7 @@ git add answers.env   # the source of truth — re-renders the same config later
 
 ```bash
 # 1. Pull the latest template (or check out a tag for stability)
-cd ~/code/agent-config-template && git pull origin main   # or: git checkout v0.13.2
+cd ~/code/agent-config-template && git pull origin main   # or: git checkout v0.14.0
 
 # 2. Preview what would change in your project
 cd ~/code/my-project
@@ -149,7 +157,7 @@ cd ~/code/my-project
 ~/code/agent-config-template/setup.sh --target . --answers ./answers.env --merge
 
 # 4. Commit
-git add .claude/ CLAUDE.md docs/ agent-config.lock.json && git commit -m "chore: upgrade agent-config-template to v0.13.2"
+git add .claude/ CLAUDE.md docs/ agent-config.lock.json && git commit -m "chore: upgrade agent-config-template to v0.14.0"
 ```
 
 A template upgrade (`setup.sh --merge`) is its own `chore:` commit — never mixed into a feature PR.
